@@ -40,8 +40,11 @@ Function FindBrowser()
   Next
 End Function
 
-If Not ServerUp() Then
-  sh.CurrentDirectory = appDir
+sh.CurrentDirectory = appDir
+If ServerUp() Then
+  ' Déjà lancé : node vérifie la version et redémarre le serveur s'il est resté sur un ancien code.
+  sh.Run "cmd /c node server.js > """ & appDir & "\data\launch.log"" 2>&1", 0, True
+Else
   sh.Run "cmd /c node server.js > """ & appDir & "\data\server.log"" 2>&1", 0, False
   Dim waited
   waited = 0

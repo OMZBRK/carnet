@@ -4,7 +4,8 @@
 
 import http from 'node:http';
 import { readFile, writeFile, rename, mkdir, stat } from 'node:fs/promises';
-import { createReadStream } from 'node:fs';
+import { createReadStream, readFileSync, readdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { join, extname, resolve, sep, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Readable } from 'node:stream';
@@ -24,6 +25,14 @@ const HOST = '127.0.0.1';
 const HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`]);
 const ORIGINS = new Set([...HOSTS].map((h) => `http://${h}`));
 const OPEN_BROWSER = process.argv.includes('--open');
+
+// Empreinte du code serveur : sert à repérer un serveur resté lancé avec une ancienne version.
+const CODE_VERSION = (() => {
+  const h = createHash('sha1');
+  const libs = readdirSync(join(ROOT, 'lib')).filter((n) => n.endsWith('.js')).sort().map((n) => `lib/${n}`);
+  for (const f of ['server.js', ...libs]) h.update(readFileSync(join(ROOT, f)));
+  return h.digest('hex').slice(0, 12);
+})();
 
 const FILES = {
   state: join(DATA_DIR, 'state.json'),
@@ -410,6 +419,8 @@ const routes = {
 
   'GET /api/state/rev': async () => ({ rev: stateRev }),
 
+  'GET /api/version': async () => ({ version: CODE_VERSION }),
+
   // Chaque enregistrement indique la version sur laquelle il se base : si une autre fenêtre a enregistré
   // entre-temps, il est refusé et la fenêtre recharge les données au lieu de les écraser.
   'PUT /api/state': async (req) => {
@@ -563,6 +574,42 @@ function openBrowser(target) {
 
 const appUrl = `http://127.0.0.1:${PORT}`;
 
+// Carnet tourne déjà : si c'est une ancienne version du code, on lui demande de redémarrer
+// (le nouveau processus lit les fichiers à jour), puis on attend qu'il réponde.
+async function versionOf() {
+  try {
+    const r = await fetch(`${appUrl}/api/version`, { signal: AbortSignal.timeout(2000) });
+    return r.ok ? (await r.json()).version : 'ancienne';
+  } catch {
+    return null;
+  }
+}
+
+async function replaceOutdated() {
+  if ((await versionOf()) === CODE_VERSION) {
+    console.log(`Carnet tourne déjà : ${appUrl}`);
+    return;
+  }
+  try {
+    const r = await fetch(`${appUrl}/api/server/restart`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: appUrl },
+      body: '{}',
+      signal: AbortSignal.timeout(3000),
+    });
+    if (!r.ok) throw new Error();
+  } catch {
+    console.log('Une ancienne version de Carnet tourne et ne peut pas redémarrer seule.');
+    console.log('Ferme-la (Gestionnaire des tâches → Node.js) puis relance Carnet.');
+    return;
+  }
+  console.log('Carnet a été mis à jour : redémarrage…');
+  for (let i = 0; i < 40; i++) {
+    await new Promise((ok) => setTimeout(ok, 250));
+    if ((await versionOf()) === CODE_VERSION) break;
+  }
+}
+
 // Redémarrage demandé depuis l'interface : le nouveau processus attend que le port se libère.
 let listenRetries = 0;
 server.on('error', (err) => {
@@ -571,9 +618,10 @@ server.on('error', (err) => {
     return;
   }
   if (err.code === 'EADDRINUSE') {
-    console.log(`Carnet tourne déjà : ${appUrl}`);
-    if (OPEN_BROWSER) openBrowser(appUrl);
-    setTimeout(() => process.exit(0), 500);
+    replaceOutdated().finally(() => {
+      if (OPEN_BROWSER) openBrowser(appUrl);
+      setTimeout(() => process.exit(0), 500);
+    });
     return;
   }
   console.error(err);
