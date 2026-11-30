@@ -7,6 +7,9 @@ import { on } from '../actions.js';
 import { planItemRow, deadlineRow, examRow } from './shared.js';
 import { bankFor, dueStats } from '../docs.js';
 import * as D from '../dates.js';
+import { methodById, methodOfDay, readyDocs, subjectsWithQuestions } from '../methods.js';
+import { pomodorosToday, timerState, POMO } from '../timer.js';
+import { docSelect } from './methods.js';
 
 export const title = "Aujourd'hui";
 
@@ -153,6 +156,38 @@ function trainCard(s) {
   </section>`;
 }
 
+// Méthode du jour + Pomodoro en un clic.
+function methodCard(s) {
+  const day = methodOfDay(s);
+  const m = methodById(day.id);
+  const t = timerState();
+  const pomos = pomodorosToday(s);
+  let pick = '';
+  if (m.pick === 'doc') pick = docSelect(s);
+  else if (m.pick === 'subject') {
+    const list = m.id === 'mock' || m.id === 'recall' ? subjectsWithQuestions(s) : activeSubjects(s);
+    pick = html`<select class="select input-sm" name="subject" aria-label="Matière">
+      ${m.id === 'pomodoro' ? html`<option value="">Session libre</option>` : ''}
+      ${list.map((x) => html`<option value="${x.id}" ${x.id === day.subjectId ? 'selected' : ''}>${x.name}</option>`)}
+    </select>`;
+  }
+  const blocked = m.pick === 'doc' && !readyDocs(s).length;
+  return html`<section class="card today-method">
+    <div class="card-head"><div><h2>Méthode du jour</h2><p class="sub">${m.name}</p></div><button class="link-btn" data-action="go" data-to="methodes">Toutes ${icon('arrowR', 12)}</button></div>
+    <p class="today-method-reason">${day.reason}</p>
+    <div class="method-go" data-method-box="${m.id}">
+      ${pick}
+      <button class="btn btn-secondary btn-sm" data-action="method:launch" data-method="${m.id}" ${blocked ? 'disabled' : ''}>${icon('play', 11)} ${m.cta}</button>
+    </div>
+    ${m.id === 'pomodoro'
+      ? ''
+      : html`<div class="today-pomo">
+          <span>${t.active && t.mode === 'pomodoro' ? html`<strong>${t.phase === 'work' ? 'Pomodoro en cours' : 'Pause'}</strong> · barre latérale` : html`<strong>${pomos}</strong> pomodoro${pomos > 1 ? 's' : ''} aujourd'hui`}</span>
+          ${t.active ? '' : html`<button class="btn btn-primary btn-sm" data-action="timer:pomodoro-start">${icon('clock', 12)} Lancer un pomodoro · ${POMO.work} min</button>`}
+        </div>`}
+  </section>`;
+}
+
 function deadlinesCard(s, list) {
   return html`<section class="card">
     <div class="card-head"><div><h2>À rendre</h2><p class="sub">14 prochains jours</p></div><button class="link-btn" data-action="go" data-to="projects">Projets ${icon('arrowR', 12)}</button></div>
@@ -218,13 +253,13 @@ export function render() {
       ${tile({
         label: 'Travail cette semaine',
         value: weekMin ? D.minutesLabel(weekMin) : '0 min',
-        sub: todayMin ? `dont ${D.minutesLabel(todayMin)} aujourd'hui` : 'Lance une session depuis la barre latérale',
+        sub: todayMin ? `dont ${D.minutesLabel(todayMin)} aujourd'hui` : 'Lance un pomodoro pour commencer',
         to: 'revisions',
       })}
     </section>
     <div class="cols">
       <div class="col">${scheduleCard(s)}${planCard(s, plan)}</div>
-      <div class="col">${trainCard(s)}${deadlinesCard(s, deadlines)}${examsCard(s, exams)}</div>
+      <div class="col">${methodCard(s)}${trainCard(s)}${deadlinesCard(s, deadlines)}${examsCard(s, exams)}</div>
     </div>
   `;
 }

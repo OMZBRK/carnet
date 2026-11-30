@@ -1,0 +1,348 @@
+/* Méthodes de révision, Pomodoro et feuille blanche */
+
+/* ---- minuteur Pomodoro (barre latérale) ---- */
+.pomo-phase {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+.pomo-dots {
+  display: inline-flex;
+  gap: 4px;
+}
+.pomo-dots i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 1px solid var(--fg);
+}
+.pomo-dots i.on {
+  background: var(--fg);
+}
+.timer.is-break {
+  border-style: dashed;
+  background: var(--surface);
+}
+.timer.is-break .timer-display {
+  color: var(--muted);
+}
+.timer-actions .btn-ghost {
+  flex: 0 0 auto;
+  padding-inline: 8px;
+}
+
+/* ---- page Méthodes ---- */
+.method-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  font-size: 13px;
+  color: var(--muted);
+  margin: -6px 0 22px;
+}
+.method-stats strong {
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+}
+.method-live {
+  color: var(--fg);
+  font-weight: 550;
+}
+.method-live [data-timer-mirror] {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+.method-day {
+  margin-bottom: 22px;
+}
+.method-day > .eyebrow {
+  margin-bottom: 8px;
+}
+.method-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 12px;
+}
+.method {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+  transition: border-color 0.15s;
+}
+.method:hover {
+  border-color: var(--line-strong);
+}
+.method-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.method-head h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.method-icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  flex: none;
+}
+.method-badge {
+  margin-left: auto;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--fg);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.method-what {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.method-why {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.method-go {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: auto;
+  padding-top: 6px;
+  flex-wrap: wrap;
+}
+.method-go .select {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+.method-go .btn {
+  flex: none;
+}
+.method-none {
+  flex: 1;
+  margin: 0;
+  font-size: 12.5px;
+}
+.method-featured {
+  border-color: var(--fg);
+  padding: 20px;
+}
+.method-featured .method-head h3 {
+  font-size: 18px;
+}
+.method-featured .method-icon {
+  background: var(--fg);
+  color: var(--bg);
+  border-color: var(--fg);
+}
+.method-reason {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 550;
+}
+.method-foot {
+  margin-top: 22px;
+  font-size: 12px;
+  max-width: 640px;
+}
+.method-back {
+  display: inline-flex;
+  margin-bottom: 14px;
+}
+
+/* ---- carte Aujourd'hui ---- */
+.today-method-reason {
+  margin: 0 0 10px;
+  font-size: 13.5px;
+}
+.today-method .method-go {
+  padding-top: 0;
+}
+.today-pomo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.today-pomo strong {
+  color: var(--fg);
+}
+
+/* ---- feuille blanche ---- */
+.blurt-setup {
+  max-width: 560px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.blurt-setup h2 {
+  margin: 0;
+}
+.blurt-setup p {
+  margin: 0;
+}
+.blurt-setup .btn-primary {
+  align-self: flex-start;
+}
+.blurt-chips {
+  max-width: 320px;
+}
+.blurt {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.blurt-bar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+.blurt-bar h2 {
+  margin: 2px 0 0;
+  font-size: 20px;
+}
+.blurt-clock {
+  font-family: var(--mono);
+  font-size: 28px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.blurt-clock.is-over {
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 6px 10px;
+  border: 1px solid var(--fg);
+  border-radius: 999px;
+}
+.blurt-score {
+  font-size: 14px;
+  color: var(--muted);
+}
+.blurt-score strong {
+  font-size: 26px;
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+}
+.blurt-text {
+  width: 100%;
+  min-height: 52vh;
+  resize: vertical;
+  padding: 18px 20px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+  color: var(--fg);
+  font: 15px/1.65 var(--font);
+  outline: none;
+}
+.blurt-text:focus {
+  border-color: var(--fg);
+}
+.blurt-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.blurt-cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+@media (max-width: 860px) {
+  .blurt-cols {
+    grid-template-columns: 1fr;
+  }
+}
+.blurt-mine,
+.blurt-points {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 16px;
+  background: var(--bg-elev);
+  min-width: 0;
+}
+.blurt-cols h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 650;
+}
+.blurt-written {
+  white-space: pre-wrap;
+  font-size: 14px;
+  line-height: 1.6;
+  max-height: 60vh;
+  overflow: auto;
+}
+.blurt-points .faint {
+  margin: 0 0 10px;
+  font-size: 12px;
+}
+.blurt-points ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.blurt-point {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  width: 100%;
+  text-align: left;
+  padding: 7px 8px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--muted);
+  cursor: pointer;
+}
+.blurt-point:hover {
+  background: var(--surface);
+}
+.blurt-point.on {
+  color: var(--fg);
+}
+.blurt-box {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 4px;
+}
+.blurt-point.on .blurt-box {
+  background: var(--fg);
+  border-color: var(--fg);
+  color: var(--bg);
+}

@@ -366,6 +366,32 @@ const routes = {
     if (!r) throw new HttpError(404, "Ce document n'a pas encore été analysé.");
     return r;
   },
+  // Toutes les fiches d'un cours, en version légère, pour la vue d'ensemble d'une matière.
+  'GET /api/ai/course': async (req, url) => {
+    const courseId = Number(url.searchParams.get('id'));
+    await library.load();
+    const docs = library.list().filter((d) => !d.gone && d.courseId === courseId && d.ai?.status === 'done');
+    const out = [];
+    for (const d of docs) {
+      const r = await ai.result(d.id);
+      if (!r) continue;
+      out.push({
+        docId: d.id,
+        section: d.section,
+        sectionNum: d.sectionNum ?? 0,
+        kind: d.kind,
+        title: r.title,
+        tldr: r.tldr || '',
+        format: r.format || 1,
+        notions: (r.notions || []).map((n) => ({ title: n.title, essential: n.essential, page: n.page, hasCheck: !!n.check })),
+        keyPoints: r.format === 2 ? [] : (r.keyPoints || []).slice(0, 6),
+        cards: r.flashcards?.length || 0,
+        quiz: r.quiz?.length || 0,
+      });
+    }
+    out.sort((a, b) => a.sectionNum - b.sectionNum || a.title.localeCompare(b.title, 'fr', { numeric: true }));
+    return { docs: out };
+  },
   'POST /api/ai/analyze': async (req) => {
     const { id } = await readBody(req);
     await requireDoc(id);
@@ -398,6 +424,17 @@ const routes = {
     if (!docId || !concept || !String(explanation || '').trim()) throw new HttpError(400, 'Explication vide.');
     try {
       return await ai.feynman({ docId, concept: String(concept).slice(0, 300), explanation });
+    } catch (err) {
+      throw new HttpError(502, err.message);
+    }
+  },
+  // Met une ancienne fiche au nouveau format (notions courtes) sans relire le document.
+  'POST /api/ai/upgrade': async (req) => {
+    const { id } = await readBody(req);
+    try {
+      const r = await ai.upgrade(String(id || ''));
+      if (!r) throw new Error("Ce document n'a pas encore de fiche.");
+      return { ok: true, format: r.format };
     } catch (err) {
       throw new HttpError(502, err.message);
     }

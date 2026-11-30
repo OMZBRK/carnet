@@ -6,6 +6,7 @@ import { on } from '../actions.js';
 import { api } from '../api.js';
 import { registerLayer, openLayer } from '../layer.js';
 import { overview, subjectAverage, timeline, gradingOf, ensureGrading, newComponent, fmt, CAPPROJET } from '../grades.js';
+import { PRESETS, curriculumOf, ectsFor, defaultCurriculum } from '../curriculum.js';
 import { syncButton, armedButton, confirmArmed } from './shared.js';
 import * as D from '../dates.js';
 
@@ -44,6 +45,43 @@ function chart(points) {
     <div class="ch-legend"><span><i class="lg-line"></i>Moyenne cumulée</span><span><i class="lg-dot"></i>Une note (sur 20)</span></div>`);
 }
 
+// Maquette : chaque bloc du semestre, sa moyenne pondérée par les ECTS et sa validation.
+function blocksSection(b) {
+  if (!b) return '';
+  const { blockMin, moduleMin } = b.rules;
+  const statusPill = (x) =>
+    x.status === 'ok' ? html`<span class="pill">Validé pour l'instant</span>` : x.status === 'risk' ? html`<span class="pill pill-inv">À risque</span>` : html`<span class="pill pill-ghost">En attente de notes</span>`;
+  return html`<section class="group">
+    <div class="group-title curr-title">
+      <span>Maquette · ${b.preset.school} ${b.preset.name} · ${b.semester.name}</span>
+      <span class="seg seg-sm">${b.preset.semesters.map((x) => html`<button class="${x.id === b.semester.id ? 'on' : ''}" data-action="curr:semester" data-sem="${x.id}">${x.id}</button>`)}</span>
+    </div>
+    <p class="muted curr-rules">Un bloc est validé avec une moyenne ≥ ${fmt(blockMin)} et chaque module ≥ ${fmt(moduleMin)}. ${b.preset.yearRules} <span class="faint">Source : ${b.preset.source}.</span></p>
+    <div class="curr-grid">
+      ${b.blocks.map(
+        (x) => html`<div class="card curr-block ${x.status}">
+          <div class="curr-head"><div><h3>${x.name}</h3><span class="muted">${fmt(x.ects)} ECTS</span></div><div class="curr-avg"><strong>${fmt(x.avg, 2)}</strong><small>/20</small></div></div>
+          ${statusPill(x)}
+          ${x.note ? html`<p class="faint curr-note">${x.note}</p>` : ''}
+          <ul class="curr-mods">
+            ${x.modules.length
+              ? x.modules.map(
+                  (m) => html`<li class="${m.avg != null && m.avg < moduleMin ? 'weak' : ''}">
+                    ${m.sub ? html`<button class="reset curr-mod" data-action="grades:open" data-id="${m.sub.id}">${m.name}</button>` : html`<span class="curr-mod faint">${m.name}</span>`}
+                    ${x.id === 'maj' || m.estimated
+                      ? html`<label class="curr-ects" title="ECTS (répartition estimée, modifiable)"><input type="number" min="0" max="10" step="0.5" class="input input-sm num-input" value="${m.ects}" data-change="curr:ects" data-key="${m.key}" />${m.estimated ? '≈' : ''}</label>`
+                      : html`<span class="curr-ects">${fmt(m.ects)}</span>`}
+                    <span class="curr-grade">${m.avg == null ? '—' : fmt(m.avg, 1)}</span>
+                  </li>`,
+                )
+              : html`<li class="faint">Aucune matière reconnue dans ce bloc.</li>`}
+          </ul>
+        </div>`,
+      )}
+    </div>
+  </section>`;
+}
+
 export function render() {
   const s = getState();
   const o = overview(s);
@@ -72,7 +110,7 @@ export function render() {
 
   const tiles = html`<section class="stats">
     <div class="tile"><span class="tile-label">Moyenne générale</span><span class="tile-value">${fmt(o.general)}<small>/20</small></span>
-      <span class="tile-sub">${o.coefSet ? `pondérée par les coefficients${o.missingCoef ? ` · ${o.missingCoef} sans coef` : ''}` : 'non pondérée : ajoute les coefficients'}</span></div>
+      <span class="tile-sub">${o.coefSet ? `pondérée par les ECTS${o.missingCoef ? ` · ${o.missingCoef} sans ECTS` : ''}` : 'non pondérée : ajoute les ECTS'}</span></div>
     <div class="tile"><span class="tile-label">Notes reçues</span><span class="tile-value">${gradedCount}</span><span class="tile-sub">sur ${o.rows.reduce((n, r) => n + r.total, 0)} épreuves connues</span></div>
     <div class="tile"><span class="tile-label">Meilleure matière</span><span class="tile-value">${best ? fmt(best.avg) : '—'}</span><span class="tile-sub">${best?.sub.name || '—'}</span></div>
     <div class="tile"><span class="tile-label">À surveiller</span><span class="tile-value">${risky.length}</span><span class="tile-sub">${risky[0] ? `${risky[0].sub.name} · ${fmt(risky[0].avg)}` : 'Tout est au-dessus de 10'}</span></div>
@@ -86,7 +124,7 @@ export function render() {
       hint = r.needed <= 0 ? html`<span class="muted">Objectif ${fmt(r.target)} déjà assuré</span>` : r.needed > 20 ? html`<span class="muted">Objectif ${fmt(r.target)} hors d'atteinte</span>` : html`<span class="muted">Il te faut <strong>${fmt(r.needed, 1)}</strong> sur le reste pour ${fmt(r.target)}</span>`;
     } else if (r.avg == null) hint = html`<span class="muted">Aucune note pour l'instant</span>`;
     return html`<button class="reset grade-row" data-action="grades:open" data-id="${r.sub.id}">
-      <span class="gr-name"><strong>${r.sub.name}</strong><span>${r.graded}/${r.total} épreuve${r.total > 1 ? 's' : ''} notée${r.graded > 1 ? 's' : ''}${cfg.coef != null ? ` · coef ${fmt(cfg.coef)}` : ''}</span></span>
+      <span class="gr-name"><strong>${r.sub.name}</strong><span>${r.graded}/${r.total} épreuve${r.total > 1 ? 's' : ''} notée${r.graded > 1 ? 's' : ''}${r.coef != null ? ` · ${fmt(r.coef)} ECTS` : ''}</span></span>
       <span class="gr-gauge">${gauge(r.avg, r.target, cfg.threshold)}${hint}</span>
       <span class="gr-avg">${fmt(r.avg)}</span>
     </button>`;
@@ -98,6 +136,7 @@ export function render() {
       <div class="card-head"><div><h2>Progression</h2><p class="sub">${points.length} note${points.length > 1 ? 's' : ''} datée${points.length > 1 ? 's' : ''}</p></div></div>
       ${chart(points)}
     </section>
+    ${blocksSection(o.blocks)}
     <section class="group">
       <h3 class="group-title">Par matière<span>${o.rows.length}</span></h3>
       <div class="list">${rows}</div>
@@ -129,7 +168,7 @@ registerLayer('grades', (L) => {
         <div class="mini"><span>Notées</span><strong>${r.graded}/${r.total}</strong></div>
       </div>
       <div class="props">
-        <div class="prop"><span class="prop-label">Coefficient</span><div class="prop-value"><input type="number" min="0" step="0.5" class="input input-sm num-input" value="${cfg.coef ?? ''}" placeholder="ECTS" data-change="grades:coef" data-id="${sub.id}" /><span class="muted">ECTS ou coefficient de la matière</span></div></div>
+        <div class="prop"><span class="prop-label">Coefficient</span><div class="prop-value"><input type="number" min="0" step="0.5" class="input input-sm num-input" value="${cfg.coef ?? ''}" placeholder="${ectsFor(s, sub.id) != null ? fmt(ectsFor(s, sub.id)) : 'ECTS'}" data-change="grades:coef" data-id="${sub.id}" /><span class="muted">${ectsFor(s, sub.id) != null ? `ECTS · ${fmt(ectsFor(s, sub.id))} d'après la maquette (laisse vide pour la garder)` : 'ECTS ou coefficient de la matière'}</span></div></div>
         <div class="prop"><span class="prop-label">Objectif</span><div class="prop-value"><input type="number" min="0" max="20" step="0.5" class="input input-sm num-input" value="${cfg.target ?? 12}" data-change="grades:target" data-id="${sub.id}" /><span class="muted">/20</span></div></div>
         <div class="prop"><span class="prop-label">Note seuil</span><div class="prop-value"><input type="number" min="0" max="20" step="0.5" class="input input-sm num-input" value="${cfg.threshold ?? ''}" placeholder="aucune" data-change="grades:threshold" data-id="${sub.id}" /><span class="muted">si une épreuve est en dessous, elle devient la note</span></div></div>
         <label class="prop"><span class="prop-label">Notes Moodle</span><div class="prop-value"><input type="checkbox" class="switch" ${cfg.useMoodle ? 'checked' : ''} data-change="grades:moodle" data-id="${sub.id}" /><span class="muted">compter les notes du carnet Moodle</span></div></label>
@@ -146,7 +185,9 @@ registerLayer('grades', (L) => {
             (c) => html`<div class="comp ${c.grade == null ? 'pending' : ''}">
               ${c.source === 'moodle'
                 ? html`<span class="comp-name">${c.name}<small>Moodle${c.raw != null ? ` · ${fmt(c.raw)}/${fmt(c.max)}` : ''}</small></span>`
-                : html`<input class="comp-input" value="${c.name}" data-input="grades:comp-name" data-id="${sub.id}" data-comp="${c.key}" id="cn-${c.key}" />`}
+                : html`<span class="comp-name-wrap"><input class="comp-input" value="${c.name}" data-input="grades:comp-name" data-id="${sub.id}" data-comp="${c.key}" id="cn-${c.key}" />${c.parts?.length
+                    ? html`<small class="comp-parts">${c.parts.map((x) => `${x.name} ${x.grade == null ? '—' : fmt(x.grade)}`).join(' · ')}</small>`
+                    : c.detail ? html`<small class="comp-parts">${c.detail}</small>` : ''}</span>`}
               <label class="comp-field"><input type="number" min="0" max="100" step="1" class="input input-sm num-input" value="${c.weight ?? ''}" placeholder="${fmt(c.w, 0)}" data-change="grades:weight" data-id="${sub.id}" data-comp="${c.key}" data-source="${c.source}" /><span>%</span></label>
               ${c.source === 'moodle'
                 ? html`<span class="comp-grade">${c.grade == null ? '—' : fmt(c.grade)}</span>`
@@ -196,7 +237,21 @@ registerLayer('grades', (L) => {
 const withCfg = (id, fn, opts) => update((s) => fn(ensureGrading(s, id), s), opts);
 const num = (v) => (v === '' || v == null || Number.isNaN(Number(v)) ? null : Number(v));
 
+const ensureCurriculum = (s) => {
+  if (!s.curriculum) s.curriculum = defaultCurriculum(s) || { preset: PRESETS[0].id, semester: 'S7', overrides: {} };
+  s.curriculum.overrides = s.curriculum.overrides || {};
+  return s.curriculum;
+};
+
 on({
+  'curr:semester': (el) => update((s) => (ensureCurriculum(s).semester = el.dataset.sem)),
+  'curr:ects': (el) =>
+    update((s) => {
+      const c = ensureCurriculum(s);
+      const v = num(el.value);
+      c.overrides[el.dataset.key] = { ...(c.overrides[el.dataset.key] || {}), ects: v };
+      if (v == null) delete c.overrides[el.dataset.key].ects;
+    }),
   'grades:open': (el) => openLayer({ type: 'grades', id: el.dataset.id, wide: true }),
   'grades:coef': (el) => withCfg(el.dataset.id, (c) => (c.coef = num(el.value))),
   'grades:target': (el) => withCfg(el.dataset.id, (c) => (c.target = num(el.value) ?? 12)),
@@ -236,7 +291,6 @@ on({
   'grades:unhide': (el) => withCfg(el.dataset.id, (c) => (c.hidden = [])),
   'grades:capprojet': (el) =>
     withCfg(el.dataset.id, (c) => {
-      c.coef = CAPPROJET.coef;
       c.threshold = CAPPROJET.threshold;
       c.useMoodle = CAPPROJET.useMoodle;
       c.note = CAPPROJET.note;
@@ -265,8 +319,11 @@ on({
     const data = ui.bareme?.[id]?.data;
     if (!data) return;
     withCfg(id, (c) => {
-      if (data.ects != null) c.coef = data.ects;
-      else if (data.coefficient != null) c.coef = data.coefficient;
+      // La maquette officielle prime ; sinon on reprend ce que disent les supports.
+      if (ectsFor(getState(), id) == null) {
+        if (data.ects != null) c.coef = data.ects;
+        else if (data.coefficient != null) c.coef = data.coefficient;
+      }
       const names = new Set(c.components.map((x) => x.name.toLowerCase()));
       for (const comp of data.components) {
         if (!names.has(comp.name.toLowerCase())) c.components.push(newComponent({ name: comp.name, weight: comp.weight ?? null, detail: comp.detail }));

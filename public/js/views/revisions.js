@@ -444,8 +444,9 @@ registerLayer('subject', (L) => {
         <div class="actions-row">
           <button class="btn btn-secondary btn-sm" data-action="chapter:bulk-toggle">${icon('list', 14)} Coller une liste</button>
           ${sub.courseId && sections?.length ? html`<button class="btn btn-secondary btn-sm" data-action="chapter:import" data-id="${sub.id}">${icon('download', 14)} Importer les sections Moodle</button>` : ''}
+          ${sub.courseId ? html`<a class="btn btn-primary btn-sm" href="#/matiere/${sub.id}" data-action="matiere:go" data-id="${sub.id}">${icon('book', 13)} Vue d'ensemble</a>` : ''}
           ${sub.courseId && bankFor({ courseIds: [sub.courseId] }).length
-            ? html`<a class="btn btn-primary btn-sm" href="#/train/subject:${sub.id}">${icon('cards', 13)} S'entraîner${dueStats(s, bankFor({ courseIds: [sub.courseId] })).due ? ` · ${dueStats(s, bankFor({ courseIds: [sub.courseId] })).due} à revoir` : ''}</a>`
+            ? html`<a class="btn btn-secondary btn-sm" href="#/train/subject:${sub.id}">${icon('cards', 13)} S'entraîner${dueStats(s, bankFor({ courseIds: [sub.courseId] })).due ? ` · ${dueStats(s, bankFor({ courseIds: [sub.courseId] })).due} à revoir` : ''}</a>`
             : ''}
           ${sub.courseId && bankFor({ courseIds: [sub.courseId], type: 'mcq' }).length >= 5
             ? html`<a class="btn btn-secondary btn-sm" href="#/exam/${sub.id}">${icon('clock', 13)} Partiel blanc</a>`

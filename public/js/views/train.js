@@ -23,24 +23,37 @@ function scopeOf(key) {
     return {
       label: d ? docTitle(d) : 'Document',
       back: `#/doc/${id}`,
-      items: bankFor({ docId: id, type: mode === 'quiz' ? 'mcq' : undefined }),
-      opts: { all: true, limit: mode === 'quiz' ? 15 : 25 },
+      items: mode === 'check' ? bankFor({ docId: id }).filter((i) => i.check) : bankFor({ docId: id, type: mode === 'quiz' ? 'mcq' : undefined }),
+      opts: { all: true, limit: mode === 'quiz' ? 15 : mode === 'check' ? 20 : 25 },
     };
   }
   if (type === 'subject') {
     const sub = findSubject(s, id);
-    return {
-      label: sub?.name || 'Matière',
-      back: '#/revisions',
-      items: bankFor({ courseIds: sub?.courseId ? [sub.courseId] : [] }),
-      opts: { limit: 20 },
-    };
+    const all = bankFor({ courseIds: sub?.courseId ? [sub.courseId] : [] });
+    // Quiz de toute la matière : QCM de tous les documents, mélangés (pratique alternée).
+    if (mode === 'quiz') {
+      return { label: `${sub?.name || 'Matière'} · quiz complet`, back: `#/matiere/${id}`, items: interleave(all.filter((i) => i.type === 'mcq')), opts: { all: true, limit: 20, keepOrder: true } };
+    }
+    return { label: sub?.name || 'Matière', back: `#/matiere/${id}`, items: all, opts: { limit: 20 } };
   }
   if (type === 'errors') {
     return { label: "Carnet d'erreurs", back: '#/revisions/erreurs', items: errorItems(s), opts: { all: true, limit: 30 } };
   }
   const courseIds = activeSubjects(s).map((x) => x.courseId).filter(Boolean);
   return { label: 'Toutes les matières', back: '#/today', items: bankFor({ courseIds }), opts: { limit: 25 } };
+}
+
+// Alterne les documents : un QCM de chaque à tour de rôle, dans un ordre aléatoire.
+function interleave(items) {
+  const byDoc = new Map();
+  for (const i of items.slice().sort(() => Math.random() - 0.5)) {
+    if (!byDoc.has(i.docId)) byDoc.set(i.docId, []);
+    byDoc.get(i.docId).push(i);
+  }
+  const lanes = [...byDoc.values()];
+  const out = [];
+  while (lanes.some((l) => l.length)) for (const l of lanes) if (l.length) out.push(l.shift());
+  return out;
 }
 
 function ensureSession() {
@@ -137,6 +150,34 @@ function card(item, t) {
   </div>`;
 }
 
+// Fin de séance : les notions ratées, regroupées, avec un lien vers la fiche.
+function weakNotions(t) {
+  const miss = new Map();
+  const firstOk = new Map();
+  for (const r of t.results) if (!firstOk.has(r.id)) firstOk.set(r.id, r.ok);
+  for (const [id, ok] of firstOk) {
+    if (ok) continue;
+    const item = ui.bank.byId.get(id);
+    if (!item) continue;
+    const d = docById(item.docId);
+    const key = `${item.docId}|${item.topic || ''}`;
+    const e = miss.get(key) || { doc: d, topic: item.topic, page: item.page, n: 0 };
+    e.n++;
+    miss.set(key, e);
+  }
+  if (!miss.size) return '';
+  const list = [...miss.values()].sort((a, b) => b.n - a.n).slice(0, 8);
+  return html`<div class="weak">
+    <h3>À revoir en priorité</h3>
+    ${list.map(
+      (e) => html`<a class="weak-row" href="#/doc/${e.doc?.id || ''}" data-action="train:source" data-doc="${e.doc?.id || ''}" data-page="${e.page || ''}">
+        <span><strong>${e.topic || (e.doc ? docTitle(e.doc) : 'Document')}</strong>${e.topic && e.doc ? html`<small>${docTitle(e.doc)}</small>` : ''}</span>
+        <span class="muted">${e.n} erreur${e.n > 1 ? 's' : ''}${e.page ? ` · p. ${e.page}` : ''}</span>
+      </a>`,
+    )}
+  </div>`;
+}
+
 export function render() {
   const t = ensureSession();
   const head = (label, back) => html`<div class="train-head"><a class="icon-btn" href="${back || '#/revisions'}" title="Quitter">${icon('x', 16)}</a><span class="train-label">${label}</span>`;
@@ -171,6 +212,7 @@ export function render() {
         <span class="tag">Séance terminée</span>
         <div class="score">${ok}<span>/${n}</span></div>
         <p class="muted">${ok / n >= 0.8 ? 'Excellent, tu maîtrises bien.' : ok / n >= 0.5 ? 'Pas mal. Les questions ratées reviendront plus vite.' : 'Ça vaut le coup de relire le cours : les questions ratées sont dans ton carnet d’erreurs.'}</p>
+        ${weakNotions(t)}
         ${t.changes?.length
           ? html`<div class="changes">${t.changes.map((c) => html`<div>${icon('check', 12)} <strong>${c.chapter}</strong> <span class="muted">· ${c.subject} → ${CHAPTER_STATES[c.state]}</span></div>`)}</div>`
           : ''}
@@ -185,7 +227,12 @@ export function render() {
     t.index++;
     return render();
   }
-  return html`<div class="train">${head(t.label, t.back)}<span class="train-count">${Math.min(t.index + 1, total)} / ${total}</span></div>
+  const first = new Map();
+  for (const r of t.results) if (!first.has(r.id)) first.set(r.id, r.ok);
+  const okN = [...first.values()].filter(Boolean).length;
+  let streak = 0;
+  for (let k = t.results.length - 1; k >= 0 && t.results[k].ok; k--) streak++;
+  return html`<div class="train">${head(t.label, t.back)}<span class="train-live">${first.size ? html`<span title="Bonnes réponses du premier coup">${icon('check', 12)} ${okN}/${first.size}</span>` : ''}${streak >= 3 ? html`<span class="train-streak">Série de ${streak}</span>` : ''}</span><span class="train-count">${Math.min(t.index + 1, total)} / ${total}</span></div>
     <div class="train-progress">${progressBar(t.index / total)}</div>
     ${card(item, t)}
   </div>`;

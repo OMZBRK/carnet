@@ -28,6 +28,8 @@ const DEFAULTS = () => ({
   feynman: [],
   mockExams: [],
   videos: {},
+  // Maquette du semestre (null = détectée automatiquement, false = désactivée).
+  curriculum: null,
 });
 
 export const ui = {

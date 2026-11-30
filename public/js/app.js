@@ -18,6 +18,8 @@ import * as notes from './views/notes.js';
 import * as perso from './views/perso.js';
 import * as exam from './views/exam.js';
 import * as settings from './views/settings.js';
+import * as methods from './views/methods.js';
+import * as matiere from './views/matiere.js';
 import * as D from './dates.js';
 
 const VIEWS = [
@@ -26,6 +28,7 @@ const VIEWS = [
   { id: 'cours', label: 'Cours', icon: 'files', mod: cours },
   { id: 'projects', label: 'Projets', icon: 'layers', mod: projects },
   { id: 'revisions', label: 'Révisions', icon: 'book', mod: revisions },
+  { id: 'methodes', label: 'Méthodes', icon: 'clock', mod: methods },
   { id: 'notes', label: 'Notes', icon: 'target', mod: notes },
   { id: 'perso', label: 'Perso', icon: 'sparkle', mod: perso },
   { id: 'settings', label: 'Réglages', icon: 'sliders', mod: settings },
@@ -35,6 +38,7 @@ const HIDDEN = [
   { id: 'doc', navAs: 'cours', mod: doc },
   { id: 'train', navAs: 'revisions', mod: train },
   { id: 'exam', navAs: 'revisions', mod: exam },
+  { id: 'matiere', navAs: 'revisions', mod: matiere },
 ];
 const ALL_VIEWS = [...VIEWS, ...HIDDEN];
 
@@ -49,7 +53,8 @@ function parseRoute() {
 function onRouteChange(prev) {
   const r = ui.route;
   if (r.view === 'doc' && r.sub && (prev?.view !== 'doc' || prev?.sub !== r.sub)) {
-    ui.docTab = 'fiche';
+    ui.docTab = ui.pendingTab || 'fiche';
+    ui.pendingTab = null;
     ui.cardIndex = 0;
     ui.cardFlipped = false;
     ui.docPage = ui.pendingPage ?? null;
@@ -154,10 +159,13 @@ function renderAll() {
   const routeKey = `${ui.route.view}/${ui.route.sub || ''}`;
   const changed = routeKey !== lastRouteKey;
   const scroll = mainEl.scrollTop;
+  // Les panneaux qui défilent seuls (fiche du lecteur…) gardent aussi leur position.
+  const inner = [...mainEl.querySelectorAll('.doc-side')].map((el) => el.scrollTop);
   const full = view.mod.layout === 'full';
   mainEl.classList.toggle('main-full', full);
   mainEl.innerHTML = `<div class="${full ? 'page-full' : 'page'} ${changed ? 'page-enter' : ''}">${view.mod.render()}</div>`;
   mainEl.scrollTop = changed ? 0 : scroll;
+  if (!changed) mainEl.querySelectorAll('.doc-side').forEach((el, i) => (el.scrollTop = inner[i] || 0));
   lastRouteKey = routeKey;
   renderLayer();
   restoreFocus(focus);

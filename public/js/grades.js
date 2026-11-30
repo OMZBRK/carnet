@@ -1,6 +1,7 @@
 // Notes : composantes de chaque matière (Moodle + saisies), pondérations, moyennes, objectifs.
 import { activeSubjects } from './model.js';
 import { uid } from './store.js';
+import { ectsFor, blockResults } from './curriculum.js';
 
 export const fmt = (n, digits = 2) =>
   n == null || Number.isNaN(n) ? '—' : Number(n).toFixed(digits).replace(/\.?0+$/, '').replace('.', ',');
@@ -54,14 +55,18 @@ export function components(s, sub) {
         auto = { grade: g.reduce((a, b) => a + b, 0) / g.length, n: g.length, date: Math.max(...matches.map((i) => i.date || 0)) || null };
       }
     }
+    // Épreuve composée de plusieurs notes (ex. « Tâches notées » = Video Pitch + Cover Letter) : leur moyenne.
+    const parts = (c.parts || []).filter((x) => x.grade != null);
+    const partsAvg = parts.length ? parts.reduce((n, x) => n + x.grade, 0) / parts.length : null;
     list.push({
       key: c.id,
       name: c.name,
-      grade: c.grade ?? auto?.grade ?? null,
+      parts: c.parts || [],
+      grade: c.grade ?? partsAvg ?? auto?.grade ?? null,
       auto,
       weight: c.weight ?? null,
       source: 'manual',
-      date: c.date || auto?.date || null,
+      date: c.date || (parts.length ? Math.max(...parts.map((x) => x.date || 0)) || null : null) || auto?.date || null,
       detail: c.detail,
       link: c.link,
     });
@@ -104,19 +109,23 @@ export function subjectAverage(s, sub) {
     const g = moodleItems(s, sub).filter((i) => i.grade != null && i.max).map((i) => to20(i.grade, i.min, i.max));
     if (g.length) moodleEstimate = { avg: g.reduce((a, b) => a + b, 0) / g.length, n: g.length, min: Math.min(...g) };
   }
-  return { avg, comps, graded: graded.length, total: comps.filter((c) => c.w > 0).length, needed, target, thresholdHit, coef: cfg.coef, moodleEstimate };
+  // Coefficient : celui saisi, sinon les ECTS de la maquette.
+  const ects = ectsFor(s, sub.id);
+  const coef = cfg.coef ?? ects;
+  return { avg, comps, graded: graded.length, total: comps.filter((c) => c.w > 0).length, needed, target, thresholdHit, coef, coefSource: cfg.coef != null ? 'manual' : ects != null ? 'maquette' : null, moodleEstimate };
 }
 
 export function overview(s) {
   const rows = activeSubjects(s)
     .map((sub) => ({ sub, ...subjectAverage(s, sub) }))
-    .filter((r) => r.comps.length || gradingOf(s, r.sub.id).coef != null);
+    .filter((r) => r.comps.length || r.coef != null);
   const withAvg = rows.filter((r) => r.avg != null);
   const coefSet = withAvg.some((r) => r.coef > 0);
   const weight = (r) => (coefSet ? r.coef || 0 : 1);
   const wsum = withAvg.reduce((n, r) => n + weight(r), 0);
   const general = wsum ? withAvg.reduce((n, r) => n + weight(r) * r.avg, 0) / wsum : null;
-  return { rows, general, coefSet, missingCoef: withAvg.filter((r) => !r.coef).length };
+  const blocks = blockResults(s, (sub) => subjectAverage(s, sub).avg);
+  return { rows, general, coefSet, missingCoef: withAvg.filter((r) => !r.coef).length, blocks };
 }
 
 // Toutes les notes datées, pour la courbe de progression.
@@ -146,14 +155,15 @@ export function linkFor(name) {
 }
 
 // Barème CapProjet (présentation de rentrée 4A) : trois blocs notés sur 20, seuil à 8.
+// Les ECTS (7 au S7, 12 au S8) viennent de la maquette.
 export const CAPPROJET = {
-  coef: 19,
   threshold: 8,
   useMoodle: false,
   components: [
-    { name: 'Bloc Projet', weight: null, detail: 'Noté par le mentor Projet', link: 'Mentor Projet' },
-    { name: 'Bloc Équipe', weight: null, detail: 'Noté par le mentor Équipe', link: 'Mentor Équipe' },
-    { name: 'Bloc Technique', weight: null, detail: "Noté par l'expert technique", link: 'Expert Technique' },
+    // Seules les évaluations sommatives comptent ; les formatives servent d'indication.
+    { name: 'Bloc Projet', weight: null, detail: 'Noté par le mentor Projet (évaluation sommative)', link: 'Mentor Projet.*sommative' },
+    { name: 'Bloc Équipe', weight: null, detail: 'Noté par le mentor Équipe (évaluation sommative)', link: 'Mentor [ÉE]quipe.*sommative' },
+    { name: 'Bloc Technique', weight: null, detail: "Noté par l'expert technique (évaluation sommative)", link: 'Expert Technique.*sommative' },
   ],
-  note: "Présentation de rentrée CapProjet 4A : 19 ECTS sur l'année ; 23 compétences, « Acquis » = 14/20 ; trois blocs (Projet, Équipe, Technique) notés sur 20 par trois personnes différentes ; si un bloc passe sous 8/20, il devient la note du module.",
+  note: "Présentation de rentrée CapProjet 4A : 19 ECTS sur l'année (7 au S7, 12 au S8) ; 23 compétences, « Acquis » = 14/20 ; trois blocs (Projet, Équipe, Technique) notés sur 20 par trois personnes différentes ; si un bloc passe sous 8/20, il devient la note du module.",
 };

@@ -94,7 +94,8 @@ export function dueStats(s, items) {
 }
 
 // Construit une séance : d'abord les cartes à revoir, puis des nouvelles, dans l'ordre du cours.
-export function buildSession(s, items, { limit = 20, newLimit = 12, all = false } = {}) {
+export function buildSession(s, items, { limit = 20, newLimit = 12, all = false, keepOrder = false } = {}) {
+  if (keepOrder) return items.slice(0, limit).map((i) => i.id);
   const today = dayKey();
   const due = [];
   const fresh = [];

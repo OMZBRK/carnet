@@ -8,6 +8,7 @@ import { md } from '../md.js';
 import { docById, docTitle, isPdf, isOffice, isViewable, fileUrl, KIND_SHORT, DOC_KINDS } from '../docs.js';
 import { analyzeDoc, loadResult } from '../sync.js';
 import { toast } from '../ui.js';
+import { renderFiche } from '../fiche.js';
 import * as D from '../dates.js';
 
 export const title = 'Document';
@@ -74,14 +75,7 @@ function aiPanel(s, d, lib) {
 }
 
 function tabFiche(d, r) {
-  return html`
-    ${r.title ? html`<h2 class="fiche-title">${r.title}</h2>` : ''}
-    ${r.chapters?.length
-      ? html`<div class="side-block"><h3>Plan</h3><ol class="toc">${r.chapters.map((c) => html`<li><span>${c.title}</span>${pageLink(d, c.page)}</li>`)}</ol></div>`
-      : ''}
-    ${r.keyPoints?.length ? html`<div class="side-block"><h3>À retenir</h3><ul class="keypoints">${r.keyPoints.map((k) => html`<li>${k}</li>`)}</ul></div>` : ''}
-    <div class="side-block"><h3>Fiche de révision</h3>${md(r.summary)}</div>
-    <p class="faint" style="font-size:11.5px">Fiche générée par Claude ${r.at ? `le ${D.F.short.format(new Date(r.at))}` : ''}. Vérifie toujours avec le cours.</p>`;
+  return renderFiche(d, r);
 }
 
 function tabCartes(d, r) {
@@ -123,7 +117,13 @@ const feynmanUi = {};
 function tabExpliquer(d, r) {
   const s = getState();
   const f = (feynmanUi[d.id] ||= {});
-  const concepts = [...new Set([...(r.chapters || []).map((c) => c.title), ...(r.keyPoints || []).slice(0, 8)])];
+  // Arrivée depuis le bouton « Expliquer » d'une notion de la fiche.
+  if (ui.feynmanPreset?.docId === d.id) {
+    f.concept = ui.feynmanPreset.concept;
+    ui.feynmanPreset = null;
+  }
+  const concepts = [...new Set([...(r.notions || []).map((n) => n.title), ...(r.chapters || []).map((c) => c.title), ...(r.keyPoints || []).slice(0, 8)])];
+  if (f.concept && f.concept !== '__autre' && !concepts.includes(f.concept)) concepts.unshift(f.concept);
   const history = s.feynman.filter((x) => x.docId === d.id).slice(-4).reverse();
   const res = f.result;
   return html`
@@ -172,7 +172,7 @@ export function render() {
   const sub = subjectForCourse(s, d.courseId);
   const meta = s.docs[d.id] || {};
   const result = ui.results[d.id];
-  if (d.ai?.status === 'done' && (!result || (result.data && result.data.at < (d.ai.at || 0) - 60000)) && !result?.loading) loadResult(d.id);
+  if (d.ai?.status === 'done' && (!result || (result.data && Math.max(result.data.at || 0, result.data.upgradedAt || 0) < (d.ai.at || 0) - 60000)) && !result?.loading) loadResult(d.id);
   const r = result?.data;
   const tabs = r
     ? [
@@ -191,7 +191,13 @@ export function render() {
     side = html`<div class="seg seg-sm doc-tabs">${tabs.map(([k, label]) => html`<button class="${k === tab ? 'on' : ''}" data-action="doc:tab" data-value="${k}">${label}</button>`)}</div>
       <div class="side-content">${tab === 'cartes' ? tabCartes(d, r) : tab === 'quiz' ? tabQuiz(d, r) : tab === 'exos' ? tabExos(d, r) : tab === 'expliquer' ? tabExpliquer(d, r) : tabFiche(d, r)}</div>`;
 
-  return html`<div class="doc-layout">
+  const view = ui.docView || 'both';
+  const viewSeg = html`<span class="seg seg-sm doc-view">${[
+    ['cours', 'Cours'],
+    ['both', 'Les deux'],
+    ['fiche', 'Fiche'],
+  ].map(([k, label]) => html`<button class="${k === view ? 'on' : ''}" data-action="doc:view" data-value="${k}">${label}</button>`)}</span>`;
+  return html`<div class="doc-layout view-${view}">
     <div class="doc-main-col">
       <div class="doc-bar">
         <a class="icon-btn" href="#/cours" data-action="doc:back" data-course="${d.courseId}" title="Retour">${icon('arrowL', 16)}</a>
@@ -199,6 +205,7 @@ export function render() {
           <strong>${docTitle(d)}</strong>
           <span>${sub?.name || course?.name || ''} · ${d.section}</span>
         </div>
+        ${viewSeg}
         <select class="select input-sm" data-change="doc:kind" data-id="${d.id}" title="Type de document">
           ${DOC_KINDS.map(([k]) => html`<option value="${k}" ${k === d.kind ? 'selected' : ''}>${KIND_SHORT[k]}</option>`)}
         </select>
@@ -206,9 +213,9 @@ export function render() {
         <button class="icon-btn" data-action="doc:open-app" data-id="${d.id}" title="Ouvrir avec l'application du PC">${icon('external', 15)}</button>
         <a class="icon-btn" href="${fileUrl(d)}&download=1" title="Télécharger">${icon('download', 15)}</a>
       </div>
-      ${viewer(d)}
+      ${view === 'fiche' ? '' : viewer(d)}
     </div>
-    <aside class="doc-side">${side}</aside>
+    ${view === 'cours' ? '' : html`<aside class="doc-side">${side}</aside>`}
   </div>`;
 }
 
@@ -222,7 +229,12 @@ on({
     ui.cardFlipped = false;
     refresh();
   },
+  'doc:view': (el) => {
+    ui.docView = el.dataset.value;
+    refresh();
+  },
   'doc:page': (el) => {
+    if (ui.docView === 'fiche') ui.docView = 'both';
     ui.docPage = Number(el.dataset.page) || null;
     refresh();
   },
