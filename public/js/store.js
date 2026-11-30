@@ -60,6 +60,10 @@ const listeners = new Set();
 let saveTimer = null;
 let dirty = false;
 let saving = Promise.resolve();
+// Version des données côté serveur, et modifications pas encore enregistrées
+// (rejouées si une autre fenêtre a enregistré entre-temps).
+let rev = null;
+let pending = [];
 
 export const uid = () => crypto.randomUUID().replace(/-/g, '').slice(0, 12);
 
@@ -86,6 +90,29 @@ export async function load() {
   const r = await api('/api/state');
   state = normalize(r.state);
   meta = r.meta;
+  rev = r.rev ?? null;
+}
+
+// Recharge les données du serveur puis réapplique les modifications locales non enregistrées.
+async function reloadRemote() {
+  const r = await api('/api/state');
+  state = normalize(r.state);
+  meta = r.meta;
+  rev = r.rev ?? null;
+  for (const fn of pending) {
+    try { fn(state); } catch { /* modification devenue sans objet */ }
+  }
+  emit();
+  window.dispatchEvent(new CustomEvent('carnet:remote-reload'));
+}
+
+// Vérifie si une autre fenêtre a enregistré : si oui (et rien n'est en attente ici), recharge.
+export async function checkRemote() {
+  if (dirty || rev == null) return;
+  try {
+    const r = await api('/api/state/rev');
+    if (r.rev !== rev && !dirty) await saving.then(() => (dirty ? null : reloadRemote()));
+  } catch { /* serveur indisponible : on réessaiera */ }
 }
 
 export const getState = () => state;
@@ -98,6 +125,8 @@ export function setMeta(next) {
 
 export function replaceState(next) {
   state = normalize(next);
+  const copy = JSON.parse(JSON.stringify(state));
+  pending.push((s) => { for (const k of Object.keys(s)) delete s[k]; Object.assign(s, JSON.parse(JSON.stringify(copy))); });
   dirty = true;
   flush();
   emit();
@@ -115,6 +144,8 @@ export const refresh = emit;
 
 export function update(mutator, { silent = false } = {}) {
   mutator(state);
+  pending.push(mutator);
+  if (pending.length > 500) pending.shift();
   dirty = true;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(flush, 400);
@@ -126,11 +157,26 @@ export function flush() {
   clearTimeout(saveTimer);
   if (!dirty) return saving;
   dirty = false;
-  const body = JSON.stringify(state);
   saving = saving
-    .then(() => fetch('/api/state', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body }))
-    .then((r) => {
+    .then(async () => {
+      const sent = pending.length;
+      const r = await fetch('/api/state', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'X-State-Rev': String(rev) },
+        body: JSON.stringify(state),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (r.status === 409 && data.code === 'stale') {
+        // Une autre fenêtre a enregistré : on reprend ses données et on réapplique les nôtres.
+        await reloadRemote();
+        dirty = true;
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(flush, 50);
+        return;
+      }
       if (!r.ok) throw new Error();
+      rev = data.rev ?? rev;
+      pending.splice(0, sent);
       saveErrorShown = false;
     })
     .catch(() => {
@@ -149,8 +195,12 @@ window.addEventListener('pagehide', () => {
   if (!dirty) return;
   fetch('/api/state', {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'X-State-Rev': String(rev) },
     body: JSON.stringify(state),
     keepalive: true,
   });
+});
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') checkRemote();
 });

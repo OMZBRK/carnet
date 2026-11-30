@@ -311,6 +311,9 @@ function openWithSystem(path) {
 
 // ---------------------------------------------------------------- routes
 
+// Version de l'état : change à chaque enregistrement (et à chaque démarrage du serveur).
+let stateRev = Date.now();
+
 const routes = {
   'GET /api/library': async () => {
     await library.load();
@@ -402,16 +405,24 @@ const routes = {
 
   'GET /api/state': async () => {
     const [state, config] = await Promise.all([readJSON(FILES.state, null), readJSON(FILES.config, {})]);
-    return { state, meta: meta(config) };
+    return { state, meta: meta(config), rev: stateRev };
   },
 
+  'GET /api/state/rev': async () => ({ rev: stateRev }),
+
+  // Chaque enregistrement indique la version sur laquelle il se base : si une autre fenêtre a enregistré
+  // entre-temps, il est refusé et la fenêtre recharge les données au lieu de les écraser.
   'PUT /api/state': async (req) => {
+    const base = req.headers['x-state-rev'];
+    if (base == null) throw new HttpError(409, 'Carnet a été mis à jour : recharge la fenêtre (Ctrl+R).', 'outdated');
+    if (Number(base) !== stateRev) throw new HttpError(409, 'Données modifiées dans une autre fenêtre.', 'stale');
     const body = await readBody(req);
     if (!body || typeof body !== 'object' || Array.isArray(body) || typeof body.settings !== 'object') {
       throw new HttpError(400, 'Données invalides.');
     }
     await writeJSON(FILES.state, body);
-    return { ok: true };
+    stateRev++;
+    return { ok: true, rev: stateRev };
   },
 
   'POST /api/moodle/connect': async (req) => {

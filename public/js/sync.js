@@ -1,6 +1,6 @@
 // Chargements depuis le serveur : synchro Moodle, emploi du temps, ressources d'un cours.
 import { api } from './api.js';
-import { getMeta, setMeta, update, ui, refresh, flush } from './store.js';
+import { getMeta, setMeta, update, ui, refresh, flush, getState, checkRemote } from './store.js';
 import { applySync } from './model.js';
 import { mergeDocChapters } from './docs.js';
 import { toast } from './ui.js';
@@ -16,7 +16,10 @@ export async function loadLibrary() {
     const prevDone = ui.library.ai?.done;
     ui.library = { loaded: true, docs: r.docs, job: r.job, ai: r.ai };
     let added = 0;
-    update((s) => (added = mergeDocChapters(s, r.docs)), { silent: true });
+    // N'enregistre que s'il y a de nouveaux supports à rattacher (évite d'écrire pour rien).
+    if (r.docs.some((d) => d.kind === 'cours' && !getState().docMerged[d.id])) {
+      update((s) => (added = mergeDocChapters(s, r.docs)), { silent: true });
+    }
     if (added) toast(`${added} chapitre${added > 1 ? 's' : ''} ajouté${added > 1 ? 's' : ''} depuis tes supports de cours`);
     if (r.ai.done !== ui.bank.doneCount || prevDone !== r.ai.done) loadBank();
     refresh();
@@ -44,6 +47,7 @@ function schedulePoll() {
 }
 
 async function pollStatus() {
+  await checkRemote();
   try {
     const r = await api('/api/library/status');
     const prev = ui.library;
