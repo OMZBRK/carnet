@@ -1,0 +1,499 @@
+// Page « Révisions » : matières (chapitres, ressources Moodle) et planning.
+import { html, raw, icon, ring, stackBar, segmented, emptyState, glyph, toast } from '../ui.js';
+import { bankFor, dueStats } from '../docs.js';
+import { getState, getMeta, ui, update, refresh } from '../store.js';
+import {
+  activeSubjects,
+  sortedSubjects,
+  findSubject,
+  subjectProgress,
+  focusMinutes,
+  newSubject,
+  newChapter,
+  setChapterState,
+  CHAPTER_STATES,
+  EXAM_RE,
+} from '../model.js';
+import { buildPlan } from '../plan.js';
+import { on } from '../actions.js';
+import { registerLayer, openLayer, closeLayer } from '../layer.js';
+import { loadContents } from '../sync.js';
+import { planItemRow, syncButton, armedButton, confirmArmed } from './shared.js';
+import { linkExam } from './agenda.js';
+import * as D from '../dates.js';
+
+export const title = 'Révisions';
+
+const MODULE_LABEL = {
+  assign: 'Devoir',
+  quiz: 'Quiz',
+  forum: 'Forum',
+  page: 'Page',
+  url: 'Lien',
+  folder: 'Dossier',
+  resource: 'Fichier',
+  book: 'Livre',
+  lesson: 'Leçon',
+  choice: 'Sondage',
+  feedback: 'Questionnaire',
+  h5pactivity: 'H5P',
+  scorm: 'SCORM',
+  workshop: 'Atelier',
+  glossary: 'Glossaire',
+  wiki: 'Wiki',
+  lti: 'Outil externe',
+  bigbluebuttonbn: 'Visio',
+  data: 'Base de données',
+};
+
+// ---------------------------------------------------------------- matières
+
+function subjectCard(s, sub) {
+  const pr = subjectProgress(sub);
+  const exam = sub.examDate ? D.parseDay(sub.examDate) : null;
+  const days = exam ? D.daysBetween(new Date(), exam) : null;
+  const minutes = focusMinutes(s, { subjectId: sub.id });
+  return html`<button class="reset subject-card" data-action="subject:open" data-id="${sub.id}">
+    <div class="sc-top">
+      <span class="ring-wrap">${ring(pr.pct, 52, 4)}<span>${Math.round(pr.pct * 100)}%</span></span>
+      ${exam && days >= 0 ? html`<span class="sc-count ${days <= 7 ? 'is-soon' : ''}">${D.countdown(exam)}</span>` : ''}
+    </div>
+    <div>
+      <div class="sc-name">${sub.name}</div>
+      <div class="sc-meta">${exam ? (days >= 0 ? `Partiel le ${D.F.long.format(exam)}` : `Partiel passé (${D.F.short.format(exam)})`) : 'Pas de date de partiel'}</div>
+    </div>
+    <div class="sc-foot">
+      ${stackBar(pr.mastered, pr.doing, pr.total)}
+      <div class="sc-foot-row"><span>${pr.total ? `${pr.mastered}/${pr.total} maîtrisés` : 'Aucun chapitre'}</span><span>${minutes ? D.minutesLabel(minutes) : ''}</span></div>
+    </div>
+  </button>`;
+}
+
+function subjectsView(s) {
+  const subjects = sortedSubjects(s);
+  const connected = getMeta().moodle.connected;
+  const intro = !subjects.length
+    ? emptyState({
+        large: true,
+        title: 'Aucune matière',
+        text: connected
+          ? 'Synchronise Moodle pour importer tes cours, ou crée une matière ci-dessous.'
+          : 'Connecte Moodle pour importer tes cours automatiquement, ou crée tes matières à la main ci-dessous.',
+        ...(connected ? {} : { to: 'settings', label: 'Connecter Moodle' }),
+      })
+    : '';
+  return html`${intro}
+    <div class="subjects" style="${subjects.length ? '' : 'margin-top:14px'}">
+      ${subjects.map((sub) => subjectCard(s, sub))}
+      <label class="subject-card subject-new">
+        <input id="quick-subject" class="quick-input" placeholder="+ Nouvelle matière" data-enter="subject:create" autocomplete="off" />
+        <p>Entrée pour créer</p>
+      </label>
+    </div>`;
+}
+
+// ---------------------------------------------------------------- planning
+
+function stepper(label, key, value) {
+  return html`<div class="stepper-field">${label}
+    <span class="stepper">
+      <button type="button" data-action="plan:step" data-key="${key}" data-delta="-1" aria-label="Moins">−</button>
+      <output>${value}</output>
+      <button type="button" data-action="plan:step" data-key="${key}" data-delta="1" aria-label="Plus">+</button>
+    </span>
+  </div>`;
+}
+
+function examSuggestions(s) {
+  const now = Date.now();
+  const subjects = activeSubjects(s);
+  const linked = new Set(subjects.map((x) => x.examUid).filter(Boolean));
+  const examDays = new Set(subjects.map((x) => x.examDate).filter(Boolean));
+  const list = ui.calendar.events.filter((e) => {
+    const start = e.allDay ? D.parseDay(e.start) : new Date(e.start);
+    return (
+      EXAM_RE.test(e.title) &&
+      !e.cancelled &&
+      +start >= now - D.DAY &&
+      !linked.has(e.id) &&
+      !examDays.has(D.dayKey(start)) &&
+      !s.dismissedExams.includes(e.id)
+    );
+  });
+  if (!list.length || !subjects.length) return '';
+  return html`<section class="card" style="margin-bottom:20px">
+    <div class="card-head"><div><h2>Examens repérés dans ton emploi du temps</h2><p class="sub">Associe-les à une matière pour planifier tes révisions.</p></div></div>
+    ${list.slice(0, 8).map((e) => {
+      const words = e.title.toLowerCase();
+      const guess = subjects.find((x) => x.name.toLowerCase().split(/[\s\-_:]+/).some((w) => w.length > 3 && words.includes(w)));
+      const when = e.allDay ? D.F.full.format(D.parseDay(e.start)) : `${D.F.full.format(new Date(e.start))} · ${D.time(e.start)}`;
+      return html`<div class="suggest-row">
+        <div class="suggest-main"><strong>${e.title}</strong><span>${D.capitalize(when)}${e.location ? ` · ${e.location}` : ''}</span></div>
+        <select class="select input-sm" id="sug-${e.id}">${subjects.map((x) => html`<option value="${x.id}" ${guess?.id === x.id ? 'selected' : ''}>${x.name}</option>`)}</select>
+        <button class="btn btn-primary btn-sm" data-action="exam:link" data-id="${e.id}">Associer</button>
+        <button class="btn btn-ghost btn-sm" data-action="exam:dismiss" data-id="${e.id}">Ignorer</button>
+      </div>`;
+    })}
+  </section>`;
+}
+
+function planningView(s) {
+  const st = s.settings;
+  const plan = buildPlan(s);
+  const subjects = activeSubjects(s);
+  const todayKey = D.dayKey();
+  const logsToday = s.logs.filter((l) => l.date === todayKey);
+  const noDate = subjects.filter((x) => !x.examDate);
+  const noChapters = subjects.filter((x) => x.examDate && plan.plannedIds.has(x.id) && !x.chapters.length);
+
+  const settingsCard = html`<div class="card plan-settings">
+    ${stepper('Sessions par jour', 'sessionsPerDay', st.sessionsPerDay)}
+    ${stepper('Le week-end', 'sessionsWeekend', st.sessionsWeekend)}
+    <label class="stepper-field">Durée d'une session
+      <select class="select input-sm" data-change="plan:minutes">${[25, 30, 45, 60, 90].map((n) => html`<option value="${n}" ${n === st.sessionMinutes ? 'selected' : ''}>${n} min</option>`)}</select>
+    </label>
+  </div>`;
+
+  const notices = [];
+  for (const r of plan.risks) {
+    notices.push(html`<div class="notice notice-inv">${icon('alert')}<div><strong>${r.subject.name} : planning trop serré.</strong> Il manquera environ ${r.remaining} session(s) avant le partiel. Ajoute des sessions par jour ou commence dès maintenant.</div></div>`);
+  }
+  if (noChapters.length) {
+    notices.push(html`<div class="notice">${icon('list')}<div><strong>${noChapters.map((x) => x.name).join(', ')}</strong> : ajoute des chapitres pour que le planning puisse les répartir.</div></div>`);
+  }
+  if (noDate.length && plan.plannedIds.size) {
+    notices.push(html`<div class="notice">${icon('calendar')}<div>${noDate.length} matière(s) sans date de partiel ne sont pas planifiées : ${noDate.slice(0, 4).map((x) => x.name).join(', ')}${noDate.length > 4 ? '…' : ''}.</div></div>`);
+  }
+
+  let days;
+  if (!plan.plannedIds.size) {
+    days = emptyState({
+      large: true,
+      title: 'Pas encore de planning',
+      text: 'Ouvre une matière, ajoute ses chapitres et la date du partiel : le planning se construit tout seul.',
+    });
+  } else {
+    const visible = plan.days.slice(0, ui.planDays);
+    days = html`<div class="plan-days">${visible.map((day) => {
+      const isToday = day.key === todayKey;
+      const logs = isToday ? logsToday : [];
+      const count = day.items.length + logs.length;
+      return html`<section class="plan-day ${isToday ? 'is-today' : ''}">
+        <div class="plan-day-head">
+          <span class="plan-day-name">${D.dayTitle(day.date)}</span>
+          ${day.exams.map((x) => html`<span class="pill pill-inv">Partiel · ${x.name}</span>`)}
+          <span class="muted">${count ? `${count} session${count > 1 ? 's' : ''} · ${D.minutesLabel(count * st.sessionMinutes)}` : ''}</span>
+        </div>
+        <div class="plan-items">
+          ${logs.map((l) => planItemRow(s, l, { log: l }))}
+          ${day.items.map((it) => planItemRow(s, it, { interactive: isToday }))}
+          ${count ? '' : html`<p class="muted plan-empty">${day.exams.length ? 'Jour de partiel. Bon courage !' : 'Libre'}</p>`}
+        </div>
+      </section>`;
+    })}</div>
+    ${plan.days.length > ui.planDays ? html`<div style="text-align:center;margin-top:16px"><button class="btn btn-secondary btn-sm" data-action="plan:more">Afficher la suite (${plan.days.length - ui.planDays} jours)</button></div>` : ''}`;
+  }
+
+  return html`
+    <p class="plan-intro">Le planning se recalcule à chaque case cochée. Un chapitre « à voir » demande deux sessions : l'apprendre, puis le revoir au moins deux jours plus tard. Un chapitre « en cours » n'en demande qu'une. La veille de chaque partiel est réservée à une révision générale.</p>
+    ${settingsCard}
+    ${examSuggestions(s)}
+    ${notices}
+    ${days}`;
+}
+
+export function render() {
+  const s = getState();
+  const tab = ui.route.sub === 'planning' ? 'planning' : 'subjects';
+  const subjects = activeSubjects(s);
+  let total = 0;
+  let mastered = 0;
+  for (const sub of subjects) {
+    const p = subjectProgress(sub);
+    total += p.total;
+    mastered += p.mastered;
+  }
+  return html`
+    <header class="page-head">
+      <div><p class="eyebrow">${subjects.length} matière${subjects.length > 1 ? 's' : ''} · ${mastered}/${total} chapitres maîtrisés</p><h1>Révisions</h1></div>
+      <div class="head-actions">${syncButton()}</div>
+    </header>
+    <div class="toolbar">${segmented(
+      [
+        ['subjects', 'Matières'],
+        ['planning', 'Planning'],
+      ],
+      tab,
+      'revisions:tab',
+    )}${ui.bank.items.length ? html`<a class="btn btn-primary btn-sm" href="#/train/all">${icon('cards', 13)} S'entraîner sur tout</a>` : ''}</div>
+    ${tab === 'planning' ? planningView(s) : subjectsView(s)}
+  `;
+}
+
+// ---------------------------------------------------------------- tiroir matière
+
+function resources(sub) {
+  if (!sub.courseId) return '';
+  if (!getMeta().moodle.connected) {
+    return html`<section class="drawer-section"><div class="section-head"><h3>Ressources Moodle</h3></div><p class="muted">Connecte Moodle pour voir les fichiers de ce cours.</p></section>`;
+  }
+  const c = ui.contents[sub.courseId];
+  let body;
+  if (!c || (c.loading && !c.sections)) {
+    body = html`<div class="skeleton-list"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div>`;
+  } else if (c.error && !c.sections) {
+    body = html`<p class="muted">${c.error}</p>`;
+  } else if (!c.sections.length) {
+    body = html`<p class="muted">Ce cours ne contient pas encore de ressources.</p>`;
+  } else {
+    body = c.sections.map((sec, i) => {
+      const count = sec.modules.length;
+      return html`<details class="res-section" ${i < 2 ? 'open' : ''}>
+        <summary>${sec.name}<span class="faint">${count || ''}</span>${icon('chevD', 14, 'chev')}</summary>
+        ${sec.summary ? html`<div class="res-summary">${sec.summary}</div>` : ''}
+        <div class="res-list">${sec.modules.map((m) => moduleRow(m))}</div>
+      </details>`;
+    });
+  }
+  return html`<section class="drawer-section">
+    <div class="section-head"><h3>Ressources Moodle</h3>
+      <span style="display:flex;gap:4px">
+        <button class="icon-btn ${c?.loading ? 'spin' : ''}" data-action="contents:refresh" data-course="${sub.courseId}" title="Actualiser">${icon('refresh', 14)}</button>
+        <a class="icon-btn" href="${getState().courses[sub.courseId]?.url || '#'}" target="_blank" rel="noopener" title="Ouvrir le cours sur Moodle">${icon('external', 14)}</a>
+      </span>
+    </div>
+    ${body}
+  </section>`;
+}
+
+// Les fichiers déjà dans la bibliothèque s'ouvrent dans le lecteur de Carnet, les autres via Moodle.
+function fileLink(f) {
+  const doc = ui.library.docs.find((d) => d.url === f.url);
+  if (doc) return { href: `#/doc/${doc.id}`, target: '', doc };
+  return { href: `/api/moodle/file?url=${encodeURIComponent(f.url)}`, target: '_blank', doc: null };
+}
+
+function moduleRow(m) {
+  const label = MODULE_LABEL[m.type] || m.type;
+  if (m.type === 'resource' && m.files.length) {
+    const f = m.files[0];
+    const l = fileLink(f);
+    return html`<a class="res-item" href="${l.href}" ${l.target ? raw('target="_blank" rel="noopener"') : ''}>${icon('file', 15)}<span class="res-name">${m.name}</span>${l.doc?.ai?.status === 'done' ? html`<span class="ai-badge">Fiche</span>` : ''}<span class="res-meta">${D.sizeLabel(f.size)}</span></a>`;
+  }
+  if (m.type === 'folder') {
+    return html`<a class="res-item" href="${m.url || '#'}" target="_blank" rel="noopener">${icon('folder', 15)}<span class="res-name">${m.name}</span><span class="res-meta">${m.files.length} fichier${m.files.length > 1 ? 's' : ''}</span></a>
+      ${m.files.slice(0, 30).map((f) => {
+        const l = fileLink(f);
+        return html`<a class="res-item sub" href="${l.href}" ${l.target ? raw('target="_blank" rel="noopener"') : ''}><span class="res-name">${f.path}${f.name}</span>${l.doc?.ai?.status === 'done' ? html`<span class="ai-badge">Fiche</span>` : ''}<span class="res-meta">${D.sizeLabel(f.size)}</span></a>`;
+      })}`;
+  }
+  if (m.type === 'url' && m.link) {
+    return html`<a class="res-item" href="${m.link}" target="_blank" rel="noopener">${icon('link', 15)}<span class="res-name">${m.name}</span><span class="res-meta">Lien</span></a>`;
+  }
+  return html`<a class="res-item" href="${m.url || '#'}" target="_blank" rel="noopener">${icon('external', 15)}<span class="res-name">${m.name}</span><span class="res-meta">${label}</span></a>`;
+}
+
+registerLayer('subject', (L) => {
+  const s = getState();
+  const sub = findSubject(s, L.id);
+  if (!sub) return null;
+  const pr = subjectProgress(sub);
+  const minutes = focusMinutes(s, { subjectId: sub.id });
+  const lastSession = s.focus.filter((f) => f.subjectId === sub.id).reduce((m, f) => Math.max(m, f.start), 0);
+  const grade = sub.courseId ? s.moodle.grades?.[sub.courseId] : null;
+  const exam = sub.examDate ? D.parseDay(sub.examDate) : null;
+  const sections = sub.courseId ? ui.contents[sub.courseId]?.sections : null;
+  return html`<div class="drawer">
+    <div class="drawer-head">
+      <span class="kicker">${sub.courseId ? html`${icon('link', 13)} Cours Moodle` : 'Matière'}</span>
+      <button class="icon-btn" data-action="layer:close" aria-label="Fermer">${icon('x')}</button>
+    </div>
+    <div class="drawer-body">
+      <input id="s-name" class="title-input" value="${sub.name}" data-input="subject:name" data-id="${sub.id}" aria-label="Nom de la matière" autocomplete="off" />
+      <div class="props">
+        <div class="prop"><span class="prop-label">Partiel</span><div class="prop-value">
+          <input type="date" class="input input-sm" value="${sub.examDate || ''}" data-change="subject:exam-date" data-id="${sub.id}" />
+          <input type="time" class="input input-sm" value="${sub.examTime || ''}" data-change="subject:exam-time" data-id="${sub.id}" ${sub.examDate ? '' : 'disabled'} />
+          ${exam ? html`<span class="muted">${D.countdown(exam)}</span>` : ''}
+        </div></div>
+        ${grade ? html`<div class="prop"><span class="prop-label">Note Moodle</span><div class="prop-value"><span class="pill">${grade}</span></div></div>` : ''}
+      </div>
+      <div class="minis">
+        <div class="mini"><span>Maîtrise</span><strong>${Math.round(pr.pct * 100)} %</strong></div>
+        <div class="mini"><span>Chapitres</span><strong>${pr.mastered}/${pr.total}</strong></div>
+        <div class="mini"><span>Temps passé</span><strong>${minutes ? D.minutesLabel(minutes) : '—'}</strong></div>
+        <div class="mini"><span>Dernière session</span><strong>${lastSession ? D.F.short.format(new Date(lastSession)) : '—'}</strong></div>
+      </div>
+      <section class="drawer-section">
+        <div class="section-head">
+          <h3>Chapitres</h3>
+          <span class="legend"><span>${glyph(0, 'glyph-sm')} À voir</span><span>${glyph(1, 'glyph-sm')} En cours</span><span>${glyph(2, 'glyph-sm')} Maîtrisé</span></span>
+        </div>
+        <div class="chapters">${sub.chapters.map(
+          (c) => html`<div class="chapter s${c.state}">
+            <button class="glyph g-${c.state}" data-action="chapter:cycle" data-id="${sub.id}" data-chapter="${c.id}" title="${CHAPTER_STATES[c.state]} · cliquer pour changer">${c.state === 2 ? icon('check', 9) : ''}</button>
+            <input class="chapter-input" id="ch-${c.id}" value="${c.title}" data-input="chapter:title" data-id="${sub.id}" data-chapter="${c.id}" autocomplete="off" />
+            ${c.docId ? html`<a class="icon-btn chapter-doc" href="#/doc/${c.docId}" title="Ouvrir le support de cours">${icon('files', 14)}</a>` : ''}
+            <span class="chapter-state">${CHAPTER_STATES[c.state]}</span>
+            <button class="icon-btn" data-action="chapter:delete" data-id="${sub.id}" data-chapter="${c.id}" title="Supprimer">${icon('x', 14)}</button>
+          </div>`,
+        )}</div>
+        <label class="add-row">${icon('plus', 16)}<input id="new-chapter" class="add-input" placeholder="Ajouter un chapitre puis Entrée" data-enter="chapter:add" data-id="${sub.id}" autocomplete="off" /></label>
+        <div class="actions-row">
+          <button class="btn btn-secondary btn-sm" data-action="chapter:bulk-toggle">${icon('list', 14)} Coller une liste</button>
+          ${sub.courseId && sections?.length ? html`<button class="btn btn-secondary btn-sm" data-action="chapter:import" data-id="${sub.id}">${icon('download', 14)} Importer les sections Moodle</button>` : ''}
+          ${sub.courseId && bankFor({ courseIds: [sub.courseId] }).length
+            ? html`<a class="btn btn-primary btn-sm" href="#/train/subject:${sub.id}">${icon('cards', 13)} S'entraîner${dueStats(s, bankFor({ courseIds: [sub.courseId] })).due ? ` · ${dueStats(s, bankFor({ courseIds: [sub.courseId] })).due} à revoir` : ''}</a>`
+            : ''}
+          ${sub.courseId ? html`<a class="btn btn-ghost btn-sm" href="#/cours" data-action="subject:docs" data-course="${sub.courseId}">${icon('files', 13)} Documents</a>` : ''}
+          <button class="btn btn-ghost btn-sm" data-action="timer:start-for" data-subject="${sub.id}">${icon('play', 12)} Lancer une session</button>
+        </div>
+        ${ui.bulkOpen
+          ? html`<textarea class="bulk" id="bulk-chapters" placeholder="Un chapitre par ligne, par exemple :&#10;Chapitre 1 – Logique&#10;Chapitre 2 – Ensembles"></textarea>
+              <div class="actions-row"><button class="btn btn-primary btn-sm" data-action="chapter:bulk-add" data-id="${sub.id}">Ajouter les chapitres</button><button class="btn btn-ghost btn-sm" data-action="chapter:bulk-toggle">Annuler</button></div>`
+          : ''}
+      </section>
+      ${resources(sub)}
+    </div>
+    <div class="drawer-foot">
+      <span class="muted" style="font-size:12px">${sub.courseId ? 'Importée depuis Moodle' : 'Matière ajoutée à la main'}</span>
+      ${sub.courseId
+        ? armedButton(`untrack-${sub.id}`, 'Ne plus suivre ce cours', 'Confirmer', 'subject:untrack', sub.id, 'eyeOff')
+        : armedButton(`del-${sub.id}`, 'Supprimer', 'Confirmer la suppression', 'subject:delete', sub.id)}
+    </div>
+  </div>`;
+});
+
+// ---------------------------------------------------------------- actions
+
+const withSubject = (id, fn, opts) =>
+  update((s) => {
+    const sub = findSubject(s, id);
+    if (sub) fn(sub, s);
+  }, opts);
+
+const cleanLine = (line) => line.replace(/^\s*[-•*–]\s*/, '').trim();
+
+export function openSubject(id) {
+  const sub = findSubject(getState(), id);
+  if (!sub) return;
+  ui.bulkOpen = false;
+  openLayer({ type: 'subject', id, wide: true });
+  if (sub.courseId && getMeta().moodle.connected && !ui.contents[sub.courseId]?.sections) loadContents(sub.courseId);
+}
+
+on({
+  'revisions:tab': (el) => {
+    location.hash = el.dataset.value === 'planning' ? '#/revisions/planning' : '#/revisions';
+  },
+  'subject:open': (el) => openSubject(el.dataset.id),
+  'subject:docs': (el) => {
+    ui.libCourse = Number(el.dataset.course);
+    ui.libQuery = '';
+    location.hash = '#/cours';
+  },
+  'subject:create': (el) => {
+    const name = el.value.trim();
+    if (!name) return;
+    el.value = '';
+    const sub = newSubject({ name });
+    update((s) => s.subjects.push(sub));
+    openSubject(sub.id);
+  },
+  'subject:name': (el) => withSubject(el.dataset.id, (sub) => (sub.name = el.value), { silent: true }),
+  'subject:exam-date': (el) =>
+    withSubject(el.dataset.id, (sub) => {
+      sub.examDate = el.value || null;
+      sub.examUid = null;
+      if (!el.value) sub.examTime = null;
+    }),
+  'subject:exam-time': (el) => withSubject(el.dataset.id, (sub) => (sub.examTime = el.value || null)),
+  'subject:untrack': (el) => {
+    if (!confirmArmed(el.dataset.key)) return;
+    update((s) => {
+      const sub = findSubject(s, el.dataset.id);
+      if (!sub) return;
+      if (s.courses[sub.courseId]) s.courses[sub.courseId].tracked = false;
+      sub.archived = true;
+    });
+    closeLayer();
+    toast('Cours retiré. Tu peux le réactiver dans les réglages.');
+  },
+  'subject:delete': (el) => {
+    if (!confirmArmed(el.dataset.key)) return;
+    update((s) => {
+      s.subjects = s.subjects.filter((x) => x.id !== el.dataset.id);
+      for (const p of s.projects) if (p.subjectId === el.dataset.id) p.subjectId = null;
+    });
+    closeLayer();
+    toast('Matière supprimée');
+  },
+  'chapter:cycle': (el) =>
+    withSubject(el.dataset.id, (sub) => {
+      const c = sub.chapters.find((x) => x.id === el.dataset.chapter);
+      if (c) setChapterState(c, (c.state + 1) % 3);
+    }),
+  'chapter:title': (el) =>
+    withSubject(
+      el.dataset.id,
+      (sub) => {
+        const c = sub.chapters.find((x) => x.id === el.dataset.chapter);
+        if (c) c.title = el.value;
+      },
+      { silent: true },
+    ),
+  'chapter:delete': (el) => withSubject(el.dataset.id, (sub) => (sub.chapters = sub.chapters.filter((x) => x.id !== el.dataset.chapter))),
+  'chapter:add': (el) => {
+    const text = el.value.trim();
+    if (!text) return;
+    el.value = '';
+    withSubject(el.dataset.id, (sub) => sub.chapters.push(newChapter(text)));
+  },
+  'chapter:bulk-toggle': () => {
+    ui.bulkOpen = !ui.bulkOpen;
+    refresh();
+    if (ui.bulkOpen) setTimeout(() => document.getElementById('bulk-chapters')?.focus(), 30);
+  },
+  'chapter:bulk-add': (el) => {
+    const lines = (document.getElementById('bulk-chapters')?.value || '').split('\n').map(cleanLine).filter(Boolean);
+    if (!lines.length) return;
+    withSubject(el.dataset.id, (sub) => sub.chapters.push(...lines.map(newChapter)));
+    ui.bulkOpen = false;
+    refresh();
+    toast(`${lines.length} chapitre${lines.length > 1 ? 's' : ''} ajouté${lines.length > 1 ? 's' : ''}`);
+  },
+  'chapter:import': (el) => {
+    const sub = findSubject(getState(), el.dataset.id);
+    const sections = ui.contents[sub?.courseId]?.sections || [];
+    const existing = new Set(sub.chapters.map((c) => c.title.trim().toLowerCase()));
+    const names = sections
+      .filter((sec) => sec.section !== 0)
+      .map((sec) => sec.name.trim())
+      .filter((n) => n && !existing.has(n.toLowerCase()));
+    if (!names.length) {
+      toast('Toutes les sections sont déjà dans ta liste.');
+      return;
+    }
+    withSubject(sub.id, (x) => x.chapters.push(...names.map(newChapter)));
+    toast(`${names.length} section${names.length > 1 ? 's' : ''} importée${names.length > 1 ? 's' : ''}`);
+  },
+  'contents:refresh': (el) => loadContents(Number(el.dataset.course), { force: true }),
+  'plan:step': (el) =>
+    update((s) => {
+      const key = el.dataset.key;
+      s.settings[key] = Math.max(0, Math.min(12, (s.settings[key] || 0) + Number(el.dataset.delta)));
+    }),
+  'plan:minutes': (el) => update((s) => (s.settings.sessionMinutes = Number(el.value))),
+  'plan:more': () => {
+    ui.planDays += 21;
+    refresh();
+  },
+  'exam:link': (el) => {
+    const ev = ui.calendar.events.find((x) => x.id === el.dataset.id);
+    const subjectId = document.getElementById(`sug-${el.dataset.id}`)?.value;
+    if (!ev || !subjectId) return;
+    linkExam(subjectId, ev);
+    toast(`Partiel associé à ${findSubject(getState(), subjectId)?.name}`);
+  },
+  'exam:dismiss': (el) => update((s) => s.dismissedExams.push(el.dataset.id)),
+});

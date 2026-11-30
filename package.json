@@ -1,0 +1,14 @@
+{
+  "name": "carnet",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Suivi des révisions et des projets, connecté au Moodle ESIEA et à l'emploi du temps SAND (PRONOTE).",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js --open",
+    "dev": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

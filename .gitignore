@@ -1,0 +1,10 @@
+# Données personnelles (jeton Moodle, cours téléchargés, fiches, progression) : ne jamais publier
+data/
+
+node_modules/
+*.part
+*.tmp
+*.log
+.DS_Store
+Thumbs.db
+.claude/settings.local.json
