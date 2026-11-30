@@ -237,5 +237,10 @@ export function applySync(s, data) {
     if (submitted && !wasSubmitted) p.status = 'done';
   }
 
-  s.moodle = { syncedAt: data.syncedAt, events: data.events || [], grades: data.grades || {} };
+  s.moodle = {
+    syncedAt: data.syncedAt,
+    events: data.events || [],
+    grades: data.grades || {},
+    gradebook: data.gradebook && Object.keys(data.gradebook).length ? data.gradebook : s.moodle?.gradebook || {},
+  };
 }

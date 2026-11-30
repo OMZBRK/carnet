@@ -1,0 +1,432 @@
+/* ==========================================================================
+   Notes, partiel blanc, carnet d'erreurs, Feynman, FSRS
+   ========================================================================== */
+
+.tile-value small {
+  font-size: 14px;
+  color: var(--faint);
+  font-weight: 500;
+  margin-left: 2px;
+}
+div.tile {
+  cursor: default;
+}
+
+/* ---------------------------------------------------------------- notes */
+
+.gauge {
+  position: relative;
+  height: 6px;
+  border-radius: 99px;
+  background: var(--line);
+  overflow: visible;
+}
+.gauge-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 99px;
+  background: var(--fg);
+  transition: width 0.45s var(--ease);
+}
+.gauge-mark {
+  position: absolute;
+  top: -4px;
+  width: 2px;
+  height: 14px;
+  margin-left: -1px;
+  background: var(--fg);
+  border-radius: 2px;
+  box-shadow: 0 0 0 2px var(--bg);
+}
+.gauge-threshold {
+  background: var(--faint);
+}
+.grade-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 70px;
+  gap: 24px;
+  align-items: center;
+  width: 100%;
+  padding: 14px 18px;
+  border-top: 1px solid var(--line);
+  transition: background 0.12s;
+}
+.list > .grade-row:first-child {
+  border-top: 0;
+}
+button.grade-row:hover {
+  background: var(--surface);
+}
+.gr-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.gr-name strong {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gr-name span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.gr-gauge {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+}
+.gr-gauge strong {
+  color: var(--fg);
+}
+.gr-avg {
+  justify-self: end;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.ch-grid {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+.ch-label {
+  fill: var(--faint);
+  font-size: 11px;
+  font-family: var(--font);
+}
+.ch-line {
+  fill: none;
+  stroke: var(--fg);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.ch-dot {
+  fill: var(--bg);
+  stroke: var(--fg-2);
+  stroke-width: 1.5;
+}
+.ch-legend {
+  display: flex;
+  gap: 18px;
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 6px;
+}
+.ch-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.lg-line {
+  width: 16px;
+  height: 2px;
+  background: var(--fg);
+  display: inline-block;
+}
+.lg-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid var(--fg-2);
+  display: inline-block;
+}
+
+.num-input {
+  width: 76px;
+  font-variant-numeric: tabular-nums;
+}
+.comp-list {
+  display: flex;
+  flex-direction: column;
+}
+.comp {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto 30px;
+  gap: 10px;
+  align-items: center;
+  min-height: 46px;
+  border-top: 1px solid var(--line);
+}
+.comp:first-child {
+  border-top: 0;
+}
+.comp.pending .comp-name,
+.comp.pending .comp-input {
+  color: var(--muted);
+}
+.comp-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 13.5px;
+  font-weight: 550;
+}
+.comp-name small {
+  font-size: 11.5px;
+  color: var(--faint);
+  font-weight: 500;
+}
+.comp-input {
+  border: 0;
+  background: transparent;
+  outline: none;
+  font-weight: 550;
+  min-width: 0;
+  padding: 6px 0;
+}
+.comp-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.comp-field .num-input {
+  width: 64px;
+}
+.comp-grade {
+  min-width: 90px;
+  text-align: right;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.bareme {
+  margin-top: 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.bareme ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+/* ---------------------------------------------------------------- carnet d'erreurs */
+
+.err-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 14px 18px;
+  border-top: 1px solid var(--line);
+}
+.list > .err-row:first-child {
+  border-top: 0;
+}
+.err-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.err-q {
+  font-weight: 600;
+  line-height: 1.4;
+}
+.err-a {
+  font-size: 13.5px;
+}
+.err-x {
+  font-size: 13px;
+  color: var(--muted);
+}
+.err-meta {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  font-size: 12px;
+  flex-wrap: wrap;
+}
+
+/* ---------------------------------------------------------------- entraînement FSRS */
+
+.grades {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.grade {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 10px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--bg);
+  cursor: pointer;
+  font-weight: 550;
+  transition: border-color 0.15s, background 0.15s;
+}
+.grade:hover {
+  border-color: var(--fg);
+}
+.grade span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.grade small {
+  font-size: 11.5px;
+  color: var(--faint);
+  font-weight: 500;
+}
+.grade-main {
+  background: var(--fg);
+  color: var(--bg);
+  border-color: var(--fg);
+}
+.grade-main small {
+  color: color-mix(in srgb, var(--bg) 65%, transparent);
+}
+.grade kbd {
+  background: transparent;
+  color: inherit;
+  border-color: currentColor;
+  opacity: 0.55;
+}
+
+/* ---------------------------------------------------------------- partiel blanc */
+
+.exam-setup {
+  align-items: flex-start;
+}
+.exam-clock {
+  font-family: var(--mono);
+  font-size: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  padding: 2px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+}
+.exam-clock.urgent {
+  background: var(--fg);
+  color: var(--bg);
+  border-color: var(--fg);
+}
+.choice.picked {
+  border-color: var(--fg);
+  box-shadow: inset 0 0 0 1px var(--fg);
+  background: var(--surface);
+  font-weight: 550;
+}
+.exam-nav {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+.exam-grid {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  justify-content: center;
+}
+.exam-grid button {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  font-size: 11px;
+  cursor: pointer;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.exam-grid button.done {
+  background: var(--surface-2);
+  color: var(--fg);
+}
+.exam-grid button.cur {
+  border-color: var(--fg);
+  color: var(--fg);
+  font-weight: 650;
+}
+
+/* ---------------------------------------------------------------- Feynman */
+
+.feyn-label {
+  display: block;
+  font-size: 11px;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+.feyn-select {
+  width: 100%;
+}
+.feyn-result {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  animation: enter 0.25s var(--ease);
+}
+.feyn-score {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: baseline;
+  column-gap: 2px;
+  margin-bottom: 16px;
+}
+.feyn-score strong {
+  font-family: var(--font-display);
+  font-size: 40px;
+  font-weight: 650;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+.feyn-score span {
+  font-size: 16px;
+  color: var(--faint);
+}
+.feyn-score p {
+  grid-column: 1 / -1;
+  margin-top: 6px;
+  font-size: 13.5px;
+  color: var(--fg-2);
+}
+.feyn-hist {
+  font-size: 13px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+
+@media (max-width: 820px) {
+  .grade-row {
+    grid-template-columns: minmax(0, 1fr) 60px;
+  }
+  .gr-gauge {
+    grid-column: 1 / -1;
+    order: 3;
+  }
+  .grades {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .comp {
+    grid-template-columns: minmax(0, 1fr) auto 30px;
+  }
+  .comp .comp-field:first-of-type {
+    display: none;
+  }
+}

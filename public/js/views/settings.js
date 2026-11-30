@@ -204,6 +204,7 @@ export function render() {
       'Données',
       'Tout est enregistré sur ce PC, dans le dossier data de Carnet. Fais une sauvegarde de temps en temps.',
       html`<div class="actions-row" style="margin:0">
+        <button class="btn btn-secondary btn-sm" data-action="settings:restart">${icon('refresh', 13)} Redémarrer Carnet</button>
         <button class="btn btn-secondary btn-sm" data-action="settings:export">${icon('download', 13)} Exporter une sauvegarde</button>
         <label class="btn btn-secondary btn-sm">${icon('upload', 13)} Restaurer une sauvegarde<input type="file" accept="application/json,.json" data-change="settings:import" hidden /></label>
       </div>`,
@@ -295,6 +296,28 @@ on({
   'settings:theme': (el) => {
     update((s) => (s.settings.theme = el.dataset.value));
     applyTheme(el.dataset.value);
+  },
+  'settings:restart': async () => {
+    await flush();
+    try {
+      await api('/api/server/restart', { method: 'POST', body: {} });
+    } catch {
+      /* le serveur s'arrête : erreur attendue */
+    }
+    toast('Redémarrage de Carnet…');
+    for (let i = 0; i < 40; i++) {
+      await new Promise((r) => setTimeout(r, 500));
+      try {
+        const r = await fetch('/api/library/status', { cache: 'no-store' });
+        if (r.ok) {
+          location.reload();
+          return;
+        }
+      } catch {
+        /* pas encore prêt */
+      }
+    }
+    toast('Carnet ne redémarre pas : relance-le avec son icône.', 'error');
   },
   'settings:export': () => {
     const blob = new Blob([JSON.stringify(getState(), null, 2)], { type: 'application/json' });

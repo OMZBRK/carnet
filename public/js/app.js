@@ -14,6 +14,8 @@ import * as doc from './views/doc.js';
 import * as train from './views/train.js';
 import * as projects from './views/projects.js';
 import * as revisions from './views/revisions.js';
+import * as notes from './views/notes.js';
+import * as exam from './views/exam.js';
 import * as settings from './views/settings.js';
 import * as D from './dates.js';
 
@@ -23,12 +25,14 @@ const VIEWS = [
   { id: 'cours', label: 'Cours', icon: 'files', mod: cours },
   { id: 'projects', label: 'Projets', icon: 'layers', mod: projects },
   { id: 'revisions', label: 'Révisions', icon: 'book', mod: revisions },
+  { id: 'notes', label: 'Notes', icon: 'target', mod: notes },
   { id: 'settings', label: 'Réglages', icon: 'sliders', mod: settings },
 ];
 // Pages sans entrée dans le menu (elles allument celle de leur rubrique).
 const HIDDEN = [
   { id: 'doc', navAs: 'cours', mod: doc },
   { id: 'train', navAs: 'revisions', mod: train },
+  { id: 'exam', navAs: 'revisions', mod: exam },
 ];
 const ALL_VIEWS = [...VIEWS, ...HIDDEN];
 
@@ -206,6 +210,10 @@ document.addEventListener('keydown', (ev) => {
   }
   if (isTyping(el) || ev.ctrlKey || ev.metaKey || ev.altKey) return;
   if (ui.route.view === 'train' && !ui.layer && train.onKey(ev)) {
+    ev.preventDefault();
+    return;
+  }
+  if (ui.route.view === 'exam' && !ui.layer && exam.onKey(ev)) {
     ev.preventDefault();
     return;
   }

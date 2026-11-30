@@ -24,6 +24,9 @@ const DEFAULTS = () => ({
   docs: {},
   docMerged: {},
   cards: {},
+  grading: {},
+  feynman: [],
+  mockExams: [],
 });
 
 export const ui = {
@@ -71,6 +74,9 @@ export function normalize(s) {
     docs: s.docs && typeof s.docs === 'object' ? s.docs : {},
     docMerged: s.docMerged && typeof s.docMerged === 'object' ? s.docMerged : {},
     cards: s.cards && typeof s.cards === 'object' ? s.cards : {},
+    grading: s.grading && typeof s.grading === 'object' ? s.grading : {},
+    feynman: Array.isArray(s.feynman) ? s.feynman : [],
+    mockExams: Array.isArray(s.mockExams) ? s.mockExams : [],
   };
 }
 

@@ -1,0 +1,159 @@
+// Notes : composantes de chaque matière (Moodle + saisies), pondérations, moyennes, objectifs.
+import { activeSubjects } from './model.js';
+import { uid } from './store.js';
+
+export const fmt = (n, digits = 2) =>
+  n == null || Number.isNaN(n) ? '—' : Number(n).toFixed(digits).replace(/\.?0+$/, '').replace('.', ',');
+
+export function gradingOf(s, subjectId) {
+  return { coef: null, components: [], weights: {}, useMoodle: true, threshold: null, target: 12, hidden: [], ...(s.grading[subjectId] || {}) };
+}
+
+export function ensureGrading(s, subjectId) {
+  if (!s.grading[subjectId]) s.grading[subjectId] = gradingOf(s, subjectId);
+  return s.grading[subjectId];
+}
+
+const to20 = (grade, min, max) => (grade == null || !max || max === min ? null : ((grade - (min || 0)) / (max - (min || 0))) * 20);
+
+export function moodleItems(s, sub) {
+  return (sub.courseId && s.moodle.gradebook?.[sub.courseId]) || [];
+}
+
+// Liste des composantes avec leur poids effectif.
+export function components(s, sub) {
+  const cfg = gradingOf(s, sub.id);
+  const list = [];
+  if (cfg.useMoodle) {
+    for (const it of moodleItems(s, sub)) {
+      if (cfg.hidden.includes(it.id)) continue;
+      // Les éléments pondérés à 0 % concernent d'autres groupes : on les ignore.
+      if (it.weight === 0 && it.grade == null) continue;
+      list.push({
+        key: `m${it.id}`,
+        moodleId: it.id,
+        name: it.name,
+        grade: to20(it.grade, it.min, it.max),
+        raw: it.grade,
+        max: it.max,
+        weight: cfg.weights[`m${it.id}`] ?? (it.weight > 0 ? it.weight * 100 : null),
+        source: 'moodle',
+        date: it.date,
+        feedback: it.feedback,
+      });
+    }
+  }
+  for (const c of cfg.components) {
+    // Une épreuve « TP », « Projet »… sans note saisie prend la moyenne des notes Moodle correspondantes.
+    let auto = null;
+    if (c.grade == null && c.link) {
+      const re = new RegExp(`\\b${c.link}`, 'i');
+      const matches = moodleItems(s, sub).filter((i) => i.grade != null && re.test(i.name));
+      if (matches.length) {
+        const g = matches.map((i) => to20(i.grade, i.min, i.max));
+        auto = { grade: g.reduce((a, b) => a + b, 0) / g.length, n: g.length, date: Math.max(...matches.map((i) => i.date || 0)) || null };
+      }
+    }
+    list.push({
+      key: c.id,
+      name: c.name,
+      grade: c.grade ?? auto?.grade ?? null,
+      auto,
+      weight: c.weight ?? null,
+      source: 'manual',
+      date: c.date || auto?.date || null,
+      detail: c.detail,
+      link: c.link,
+    });
+  }
+  const explicit = list.filter((c) => c.weight != null && c.weight > 0);
+  const missing = list.filter((c) => c.weight == null);
+  if (explicit.length) {
+    const sum = explicit.reduce((n, c) => n + c.weight, 0);
+    const share = missing.length ? Math.max(0, 100 - sum) / missing.length : 0;
+    for (const c of missing) c.w = share;
+    for (const c of explicit) c.w = c.weight;
+  } else {
+    for (const c of list) c.w = c.weight === 0 ? 0 : 1;
+  }
+  return list;
+}
+
+export function subjectAverage(s, sub) {
+  const cfg = gradingOf(s, sub.id);
+  const comps = components(s, sub);
+  const graded = comps.filter((c) => c.grade != null && c.w > 0);
+  const pending = comps.filter((c) => c.grade == null && c.w > 0);
+  const wg = graded.reduce((n, c) => n + c.w, 0);
+  const wp = pending.reduce((n, c) => n + c.w, 0);
+  let avg = wg ? graded.reduce((n, c) => n + c.w * c.grade, 0) / wg : null;
+  let thresholdHit = null;
+  if (cfg.threshold != null && graded.length) {
+    const low = graded.reduce((m, c) => (c.grade < m.grade ? c : m), graded[0]);
+    if (low.grade < cfg.threshold) {
+      thresholdHit = low;
+      avg = low.grade;
+    }
+  }
+  const target = cfg.target ?? 12;
+  let needed = null;
+  if (wp > 0 && !thresholdHit) needed = (target * (wg + wp) - (wg ? graded.reduce((n, c) => n + c.w * c.grade, 0) : 0)) / wp;
+  // Quand les notes Moodle ne comptent pas (barème par blocs), on en garde une estimation indicative.
+  let moodleEstimate = null;
+  if (!cfg.useMoodle) {
+    const g = moodleItems(s, sub).filter((i) => i.grade != null && i.max).map((i) => to20(i.grade, i.min, i.max));
+    if (g.length) moodleEstimate = { avg: g.reduce((a, b) => a + b, 0) / g.length, n: g.length, min: Math.min(...g) };
+  }
+  return { avg, comps, graded: graded.length, total: comps.filter((c) => c.w > 0).length, needed, target, thresholdHit, coef: cfg.coef, moodleEstimate };
+}
+
+export function overview(s) {
+  const rows = activeSubjects(s)
+    .map((sub) => ({ sub, ...subjectAverage(s, sub) }))
+    .filter((r) => r.comps.length || gradingOf(s, r.sub.id).coef != null);
+  const withAvg = rows.filter((r) => r.avg != null);
+  const coefSet = withAvg.some((r) => r.coef > 0);
+  const weight = (r) => (coefSet ? r.coef || 0 : 1);
+  const wsum = withAvg.reduce((n, r) => n + weight(r), 0);
+  const general = wsum ? withAvg.reduce((n, r) => n + weight(r) * r.avg, 0) / wsum : null;
+  return { rows, general, coefSet, missingCoef: withAvg.filter((r) => !r.coef).length };
+}
+
+// Toutes les notes datées, pour la courbe de progression.
+export function timeline(s) {
+  const points = [];
+  for (const sub of activeSubjects(s)) {
+    for (const c of components(s, sub)) {
+      if (c.grade != null && c.date) points.push({ date: c.date, grade: c.grade, name: c.name, subject: sub.name });
+    }
+  }
+  points.sort((a, b) => a.date - b.date);
+  let sum = 0;
+  return points.map((p, i) => {
+    sum += p.grade;
+    return { ...p, cumulative: sum / (i + 1) };
+  });
+}
+
+export function newComponent(fields = {}) {
+  return { id: uid(), name: 'Nouvelle épreuve', weight: null, grade: null, date: null, link: linkFor(fields.name || ''), ...fields };
+}
+
+// Mot-clé qui relie une épreuve aux notes Moodle (TP, TD, Lab, Projet, Quiz…).
+export function linkFor(name) {
+  const m = String(name).match(/\b(TPs?|TDs?|Labs?|Projets?|Quiz|QCM|Devoirs?|Rendus?|Mini-projet)\b/i);
+  return m ? m[1].replace(/s$/i, '') : null;
+}
+
+// Barème CapProjet (présentation de rentrée 4A) : trois blocs notés sur 20, seuil à 8.
+export const CAPPROJET = {
+  coef: 19,
+  threshold: 8,
+  useMoodle: false,
+  components: [
+    { name: 'Bloc Projet', weight: null, detail: 'Noté par le mentor Projet', link: 'Mentor Projet' },
+    { name: 'Bloc Équipe', weight: null, detail: 'Noté par le mentor Équipe', link: 'Mentor Équipe' },
+    { name: 'Bloc Technique', weight: null, detail: "Noté par l'expert technique", link: 'Expert Technique' },
+  ],
+  note: "Présentation de rentrée CapProjet 4A : 19 ECTS sur l'année ; 23 compétences, « Acquis » = 14/20 ; trois blocs (Projet, Équipe, Technique) notés sur 20 par trois personnes différentes ; si un bloc passe sous 8/20, il devient la note du module.",
+};

@@ -1,7 +1,8 @@
 // Documents de cours, cartes de révision et répétition espacée.
 import { ui } from './store.js';
 import { subjectForCourse, newChapter, setChapterState, findSubject } from './model.js';
-import { dayKey, addDays } from './dates.js';
+import { dayKey } from './dates.js';
+import { schedule } from './fsrs.js';
 
 export const DOC_KINDS = [
   ['cours', 'Cours'],
@@ -56,22 +57,20 @@ export function mergeDocChapters(s, docs) {
   return added;
 }
 
-// ---------------------------------------------------------------- répétition espacée (boîtes de Leitner)
+// ---------------------------------------------------------------- répétition espacée (FSRS)
 
-const BOX_DAYS = [1, 1, 3, 7, 15, 30];
+// grade : 1 oublié, 2 difficile, 3 bien, 4 facile (un booléen est accepté : vrai = bien, faux = oublié).
+export function reviewCard(s, id, grade) {
+  const g = grade === true ? 3 : grade === false ? 1 : grade;
+  s.cards[id] = schedule(s.cards[id], g);
+}
 
-export function reviewCard(s, id, ok) {
-  const c = s.cards[id] || { box: 0, right: 0, wrong: 0 };
-  if (ok) {
-    c.box = Math.min(5, c.box + 1);
-    c.right++;
-  } else {
-    c.box = 0;
-    c.wrong++;
-  }
-  c.last = Date.now();
-  c.due = dayKey(addDays(new Date(), BOX_DAYS[c.box]));
-  s.cards[id] = c;
+// Carnet d'erreurs : les questions dont la dernière réponse était fausse, pas encore marquées comme comprises.
+export function errorItems(s) {
+  return ui.bank.items.filter((i) => {
+    const c = s.cards[i.id];
+    return c && c.lastOk === false && !c.resolved;
+  });
 }
 
 export function bankFor(filter = {}) {

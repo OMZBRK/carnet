@@ -117,6 +117,41 @@ function tabQuiz(d, r) {
   </div>`;
 }
 
+// Méthode Feynman : expliquer une notion avec ses mots, Claude corrige.
+const feynmanUi = {};
+
+function tabExpliquer(d, r) {
+  const s = getState();
+  const f = (feynmanUi[d.id] ||= {});
+  const concepts = [...new Set([...(r.chapters || []).map((c) => c.title), ...(r.keyPoints || []).slice(0, 8)])];
+  const history = s.feynman.filter((x) => x.docId === d.id).slice(-4).reverse();
+  const res = f.result;
+  return html`
+    <p class="muted" style="font-size:13px;margin-bottom:14px">Choisis une notion et explique-la avec tes propres mots, comme à un camarade, sans regarder le cours. Claude te dit ce qui est juste, ce qui manque et ce qui est faux.</p>
+    <label class="feyn-label">Notion</label>
+    <select class="select input-sm feyn-select" id="feyn-concept" data-change="feyn:field" data-id="${d.id}" data-field="concept">${concepts.map((c) => html`<option ${c === f.concept ? 'selected' : ''}>${c}</option>`)}<option value="__autre" ${f.concept === '__autre' ? 'selected' : ''}>Autre notion…</option></select>
+    ${f.concept === '__autre' ? html`<input class="input input-sm" id="feyn-custom" placeholder="Notion à expliquer" value="${f.custom || ''}" data-input="feyn:field" data-id="${d.id}" data-field="custom" style="width:100%;margin-top:8px" />` : ''}
+    <textarea class="notes" id="feyn-text" placeholder="Ton explication…" data-input="feyn:field" data-id="${d.id}" data-field="text" style="margin-top:10px;min-height:160px">${f.text || ''}</textarea>
+    <div class="actions-row">
+      <button class="btn btn-primary btn-sm ${f.loading ? 'spin' : ''}" data-action="feyn:submit" data-id="${d.id}" ${f.loading ? 'disabled' : ''}>${icon(f.loading ? 'refresh' : 'sparkle', 13)} ${f.loading ? 'Claude corrige… (environ 30 s)' : 'Faire corriger'}</button>
+    </div>
+    ${f.error ? html`<p class="muted" style="margin-top:10px">${f.error}</p>` : ''}
+    ${res
+      ? html`<div class="feyn-result">
+          <div class="feyn-score"><strong>${res.score}</strong><span>/10</span><p>${res.verdict}</p></div>
+          ${res.correct.length ? html`<div class="side-block"><h3>Ce qui est juste</h3><ul class="keypoints">${res.correct.map((x) => html`<li>${x}</li>`)}</ul></div>` : ''}
+          ${res.missing.length ? html`<div class="side-block"><h3>Ce qui manque</h3><ul class="keypoints">${res.missing.map((x) => html`<li>${x}</li>`)}</ul></div>` : ''}
+          ${res.mistakes.length ? html`<div class="side-block"><h3>Erreurs et confusions</h3><ul class="keypoints">${res.mistakes.map((x) => html`<li>${x}</li>`)}</ul></div>` : ''}
+          <div class="side-block"><h3>Explication modèle</h3>${md(res.model)}</div>
+        </div>`
+      : ''}
+    ${history.length
+      ? html`<div class="side-block" style="margin-top:20px"><h3>Tes dernières explications</h3>${history.map(
+          (h) => html`<div class="feyn-hist"><strong>${h.result.score}/10</strong> <span>${h.concept}</span> <span class="faint">· ${D.F.short.format(new Date(h.at))}</span></div>`,
+        )}</div>`
+      : ''}`;
+}
+
 function tabExos(d, r) {
   const ex = r.exercises || [];
   if (!ex.length) return emptyState({ text: "Pas d'exercices repérés dans ce document." });
@@ -144,7 +179,8 @@ export function render() {
         ['fiche', 'Fiche'],
         ['cartes', `Cartes ${r.flashcards?.length || ''}`],
         ['quiz', `Quiz ${r.quiz?.length || ''}`],
-        ...(r.exercises?.length ? [['exos', `Exercices ${r.exercises.length}`]] : []),
+        ['expliquer', 'Expliquer'],
+        ...(r.exercises?.length ? [['exos', `Exos ${r.exercises.length}`]] : []),
       ]
     : [];
   const tab = tabs.some(([k]) => k === ui.docTab) ? ui.docTab : 'fiche';
@@ -153,7 +189,7 @@ export function render() {
   if (!r) side = result?.loading ? html`<div class="skeleton-list"><div class="skeleton"></div><div class="skeleton"></div></div>` : aiPanel(s, d, lib);
   else
     side = html`<div class="seg seg-sm doc-tabs">${tabs.map(([k, label]) => html`<button class="${k === tab ? 'on' : ''}" data-action="doc:tab" data-value="${k}">${label}</button>`)}</div>
-      <div class="side-content">${tab === 'cartes' ? tabCartes(d, r) : tab === 'quiz' ? tabQuiz(d, r) : tab === 'exos' ? tabExos(d, r) : tabFiche(d, r)}</div>`;
+      <div class="side-content">${tab === 'cartes' ? tabCartes(d, r) : tab === 'quiz' ? tabQuiz(d, r) : tab === 'exos' ? tabExos(d, r) : tab === 'expliquer' ? tabExpliquer(d, r) : tabFiche(d, r)}</div>`;
 
   return html`<div class="doc-layout">
     <div class="doc-main-col">
@@ -205,6 +241,37 @@ on({
       m.read = m.read ? null : Date.now();
     }),
   'doc:analyze': (el) => analyzeDoc(el.dataset.id),
+  'feyn:field': (el) => {
+    const f = (feynmanUi[el.dataset.id] ||= {});
+    f[el.dataset.field] = el.value;
+    if (el.dataset.field === 'concept') refresh();
+  },
+  'feyn:submit': async (el) => {
+    const id = el.dataset.id;
+    const f = (feynmanUi[id] ||= {});
+    const sel = document.getElementById('feyn-concept')?.value;
+    f.custom = (document.getElementById('feyn-custom')?.value || f.custom || '').trim();
+    f.text = document.getElementById('feyn-text')?.value || '';
+    f.concept = sel;
+    const concept = sel === '__autre' ? f.custom : sel;
+    if (!concept || f.text.trim().length < 30) {
+      toast('Choisis une notion et écris au moins quelques phrases.', 'error');
+      return;
+    }
+    f.loading = true;
+    f.error = null;
+    refresh();
+    try {
+      const result = await api('/api/ai/feynman', { method: 'POST', body: { docId: id, concept, explanation: f.text } });
+      f.result = result;
+      update((s) => s.feynman.push({ id: crypto.randomUUID().slice(0, 8), docId: id, concept, text: f.text, result, at: Date.now() }));
+    } catch (err) {
+      f.error = err.message;
+    } finally {
+      f.loading = false;
+      refresh();
+    }
+  },
   'doc:open-app': async (el) => {
     try {
       await api('/api/library/open', { method: 'POST', body: { id: el.dataset.id } });

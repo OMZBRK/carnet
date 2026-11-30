@@ -365,6 +365,31 @@ const routes = {
     return { ok: true };
   },
   'GET /api/quiz': async () => ({ items: await ai.bank() }),
+  'POST /api/server/restart': async () => {
+    const args = [join(ROOT, 'server.js'), '--restart'];
+    const child = spawn(process.execPath, args, { cwd: ROOT, env: process.env, detached: true, stdio: 'ignore', windowsHide: true });
+    child.unref();
+    setTimeout(() => process.exit(0), 300);
+    return { ok: true };
+  },
+  'POST /api/ai/feynman': async (req) => {
+    const { docId, concept, explanation } = await readBody(req);
+    if (!docId || !concept || !String(explanation || '').trim()) throw new HttpError(400, 'Explication vide.');
+    try {
+      return await ai.feynman({ docId, concept: String(concept).slice(0, 300), explanation });
+    } catch (err) {
+      throw new HttpError(502, err.message);
+    }
+  },
+  'POST /api/ai/bareme': async (req) => {
+    const { courseId } = await readBody(req);
+    await library.load();
+    try {
+      return await ai.bareme({ courseId: Number(courseId) });
+    } catch (err) {
+      throw new HttpError(502, err.message);
+    }
+  },
 
   'GET /api/state': async () => {
     const [state, config] = await Promise.all([readJSON(FILES.state, null), readJSON(FILES.config, {})]);
@@ -518,7 +543,13 @@ function openBrowser(target) {
 
 const appUrl = `http://127.0.0.1:${PORT}`;
 
+// Redémarrage demandé depuis l'interface : le nouveau processus attend que le port se libère.
+let listenRetries = 0;
 server.on('error', (err) => {
+  if (err.code === 'EADDRINUSE' && process.argv.includes('--restart') && listenRetries++ < 40) {
+    setTimeout(() => server.listen(PORT, HOST), 250);
+    return;
+  }
   if (err.code === 'EADDRINUSE') {
     console.log(`Carnet tourne déjà : ${appUrl}`);
     if (OPEN_BROWSER) openBrowser(appUrl);
@@ -538,5 +569,8 @@ server.listen(PORT, HOST, () => {
   console.log('  Pour arrêter : ferme la fenêtre ou appuie sur Ctrl+C.');
   console.log('');
   if (OPEN_BROWSER) openBrowser(appUrl);
-  library.load().then(() => ai.start());
+  // CARNET_NO_AI=1 : pas de lecture automatique (utile pour tester sans consommer de quota).
+  library.load().then(() => {
+    if (!process.env.CARNET_NO_AI) ai.start();
+  });
 });

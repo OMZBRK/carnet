@@ -1,6 +1,6 @@
 // Page « Révisions » : matières (chapitres, ressources Moodle) et planning.
 import { html, raw, icon, ring, stackBar, segmented, emptyState, glyph, toast } from '../ui.js';
-import { bankFor, dueStats } from '../docs.js';
+import { bankFor, dueStats, errorItems, docById, docTitle } from '../docs.js';
 import { getState, getMeta, ui, update, refresh } from '../store.js';
 import {
   activeSubjects,
@@ -202,9 +202,54 @@ function planningView(s) {
     ${days}`;
 }
 
+// ---------------------------------------------------------------- carnet d'erreurs
+
+function errorsView(s) {
+  const items = errorItems(s);
+  if (!items.length) {
+    return emptyState({
+      large: true,
+      title: 'Aucune erreur en attente',
+      text: 'Chaque question ratée pendant un entraînement ou un partiel blanc arrive ici, avec la bonne réponse et la page du cours, jusqu’à ce que tu la réussisses.',
+    });
+  }
+  const bySubject = new Map();
+  for (const i of items) {
+    const sub = activeSubjects(s).find((x) => x.courseId === i.courseId);
+    const key = sub?.name || s.courses[i.courseId]?.name || 'Autre';
+    if (!bySubject.has(key)) bySubject.set(key, []);
+    bySubject.get(key).push(i);
+  }
+  return html`
+    <div class="notice">${icon('alert')}<div><strong>${items.length} question${items.length > 1 ? 's' : ''} à retravailler.</strong> Relis la réponse et la page du cours, puis entraîne-toi : une question réussie sort du carnet.</div>
+      <a class="btn btn-primary btn-sm" href="#/train/errors" style="margin-left:auto">${icon('cards', 13)} S'entraîner sur mes erreurs</a></div>
+    ${[...bySubject.entries()].map(
+      ([name, list]) => html`<section class="group">
+        <h3 class="group-title">${name}<span>${list.length}</span></h3>
+        <div class="list">${list.map((i) => {
+          const d = docById(i.docId);
+          const c = s.cards[i.id];
+          const answerText = i.type === 'mcq' ? i.choices[i.answer] : i.a;
+          return html`<div class="err-row">
+            <div class="err-main">
+              <div class="err-q">${i.q}</div>
+              <div class="err-a"><span class="tag">Réponse</span> ${answerText}</div>
+              ${i.type === 'mcq' && i.explanation ? html`<div class="err-x">${i.explanation}</div>` : ''}
+              <div class="err-meta">
+                ${d ? html`<a class="link-btn" href="#/doc/${d.id}" data-action="train:source" data-doc="${d.id}" data-page="${i.page || ''}">${icon('files', 12)} ${docTitle(d)}${i.page ? ` · p. ${i.page}` : ''}</a>` : ''}
+                <span class="faint">Ratée ${c?.wrong || 1} fois</span>
+              </div>
+            </div>
+            <button class="btn btn-ghost btn-sm" data-action="errors:resolve" data-id="${i.id}" title="Retirer du carnet">${icon('check', 12)} Compris</button>
+          </div>`;
+        })}</div>
+      </section>`,
+    )}`;
+}
+
 export function render() {
   const s = getState();
-  const tab = ui.route.sub === 'planning' ? 'planning' : 'subjects';
+  const tab = ['planning', 'erreurs'].includes(ui.route.sub) ? ui.route.sub : 'subjects';
   const subjects = activeSubjects(s);
   let total = 0;
   let mastered = 0;
@@ -222,11 +267,12 @@ export function render() {
       [
         ['subjects', 'Matières'],
         ['planning', 'Planning'],
+        ['erreurs', "Carnet d'erreurs", ui.bank.loaded ? errorItems(s).length : null],
       ],
       tab,
       'revisions:tab',
     )}${ui.bank.items.length ? html`<a class="btn btn-primary btn-sm" href="#/train/all">${icon('cards', 13)} S'entraîner sur tout</a>` : ''}</div>
-    ${tab === 'planning' ? planningView(s) : subjectsView(s)}
+    ${tab === 'planning' ? planningView(s) : tab === 'erreurs' ? errorsView(s) : subjectsView(s)}
   `;
 }
 
@@ -345,7 +391,11 @@ registerLayer('subject', (L) => {
           ${sub.courseId && bankFor({ courseIds: [sub.courseId] }).length
             ? html`<a class="btn btn-primary btn-sm" href="#/train/subject:${sub.id}">${icon('cards', 13)} S'entraîner${dueStats(s, bankFor({ courseIds: [sub.courseId] })).due ? ` · ${dueStats(s, bankFor({ courseIds: [sub.courseId] })).due} à revoir` : ''}</a>`
             : ''}
+          ${sub.courseId && bankFor({ courseIds: [sub.courseId], type: 'mcq' }).length >= 5
+            ? html`<a class="btn btn-secondary btn-sm" href="#/exam/${sub.id}">${icon('clock', 13)} Partiel blanc</a>`
+            : ''}
           ${sub.courseId ? html`<a class="btn btn-ghost btn-sm" href="#/cours" data-action="subject:docs" data-course="${sub.courseId}">${icon('files', 13)} Documents</a>` : ''}
+          <a class="btn btn-ghost btn-sm" href="#/notes" data-action="grades:open" data-id="${sub.id}">${icon('target', 13)} Notes</a>
           <button class="btn btn-ghost btn-sm" data-action="timer:start-for" data-subject="${sub.id}">${icon('play', 12)} Lancer une session</button>
         </div>
         ${ui.bulkOpen
@@ -384,8 +434,12 @@ export function openSubject(id) {
 
 on({
   'revisions:tab': (el) => {
-    location.hash = el.dataset.value === 'planning' ? '#/revisions/planning' : '#/revisions';
+    location.hash = el.dataset.value === 'subjects' ? '#/revisions' : `#/revisions/${el.dataset.value}`;
   },
+  'errors:resolve': (el) =>
+    update((s) => {
+      if (s.cards[el.dataset.id]) s.cards[el.dataset.id].resolved = Date.now();
+    }),
   'subject:open': (el) => openSubject(el.dataset.id),
   'subject:docs': (el) => {
     ui.libCourse = Number(el.dataset.course);

@@ -1,11 +1,19 @@
-// Séance d'entraînement : flashcards et QCM, avec répétition espacée.
+// Séance d'entraînement : flashcards et QCM, planifiés par FSRS.
 import { html, icon, emptyState, progressBar } from '../ui.js';
 import { getState, ui, update, refresh } from '../store.js';
 import { findSubject, activeSubjects, CHAPTER_STATES } from '../model.js';
 import { on } from '../actions.js';
-import { bankFor, buildSession, reviewCard, applySessionToChapters, docById, docTitle } from '../docs.js';
+import { bankFor, buildSession, reviewCard, applySessionToChapters, docById, docTitle, errorItems } from '../docs.js';
+import { preview, intervalLabel } from '../fsrs.js';
 
 export const title = 'Entraînement';
+
+const GRADES = [
+  [1, 'Oublié'],
+  [2, 'Difficile'],
+  [3, 'Bien'],
+  [4, 'Facile'],
+];
 
 function scopeOf(key) {
   const s = getState();
@@ -28,6 +36,9 @@ function scopeOf(key) {
       opts: { limit: 20 },
     };
   }
+  if (type === 'errors') {
+    return { label: "Carnet d'erreurs", back: '#/revisions/erreurs', items: errorItems(s), opts: { all: true, limit: 30 } };
+  }
   const courseIds = activeSubjects(s).map((x) => x.courseId).filter(Boolean);
   return { label: 'Toutes les matières', back: '#/today', items: bankFor({ courseIds }), opts: { limit: 25 } };
 }
@@ -41,7 +52,19 @@ function ensureSession() {
   }
   const scope = scopeOf(key);
   const ids = buildSession(getState(), scope.items, scope.opts);
-  ui.train = { key, label: scope.label, back: scope.back, ids, index: 0, revealed: false, chosen: null, results: [], changes: null, empty: !scope.items.length };
+  ui.train = {
+    key,
+    label: scope.label,
+    back: scope.back,
+    ids,
+    index: 0,
+    revealed: false,
+    chosen: null,
+    results: [],
+    requeued: new Set(),
+    changes: null,
+    empty: !scope.items.length,
+  };
   return ui.train;
 }
 
@@ -52,11 +75,16 @@ function finish(t) {
   t.changes = changes;
 }
 
-function answer(ok) {
+// Une carte oubliée revient une fois en fin de séance.
+function answer(grade) {
   const t = ui.train;
   const id = t.ids[t.index];
-  t.results.push({ id, ok });
-  update((s) => reviewCard(s, id, ok), { silent: true });
+  t.results.push({ id, ok: grade > 1 });
+  update((s) => reviewCard(s, id, grade), { silent: true });
+  if (grade === 1 && !t.requeued.has(id)) {
+    t.requeued.add(id);
+    t.ids.push(id);
+  }
 }
 
 function next() {
@@ -75,16 +103,19 @@ function sourceLink(item) {
 }
 
 function card(item, t) {
+  const s = getState();
   if (item.type === 'card') {
+    const intervals = preview(s.cards[item.id]);
     return html`<div class="tcard">
-      <span class="tag">Carte</span>
+      <span class="tag">Carte${t.requeued.has(item.id) && t.index >= t.ids.indexOf(item.id) + 1 ? ' · à revoir' : ''}</span>
       <div class="tq">${item.q}</div>
       ${t.revealed
         ? html`<div class="ta">${item.a}</div>
-          <div class="tactions">
-            <button class="btn btn-secondary" data-action="train:card" data-ok="0"><kbd>1</kbd> À revoir</button>
-            <button class="btn btn-primary" data-action="train:card" data-ok="1"><kbd>2</kbd> Je savais</button>
-          </div>`
+          <div class="grades">${GRADES.map(
+            ([g, label]) => html`<button class="grade ${g === 3 ? 'grade-main' : ''}" data-action="train:grade" data-grade="${g}">
+              <span><kbd>${g}</kbd> ${label}</span><small>${intervalLabel(intervals[g - 1])}</small>
+            </button>`,
+          )}</div>`
         : html`<div class="tactions"><button class="btn btn-primary" data-action="train:reveal"><kbd>Espace</kbd> Afficher la réponse</button></div>`}
       <div class="tsource">${sourceLink(item)}</div>
     </div>`;
@@ -113,10 +144,13 @@ export function render() {
   if (t.empty) {
     return html`<div class="train">${head(t.label, t.back)}</div>${emptyState({
       large: true,
-      title: 'Pas encore de questions',
-      text: "Claude n'a pas encore lu de document pour cette sélection. Les cartes et QCM apparaîtront dès qu'une fiche sera prête.",
+      title: t.key === 'errors' ? 'Aucune erreur en attente' : 'Pas encore de questions',
+      text:
+        t.key === 'errors'
+          ? 'Les questions ratées apparaîtront ici jusqu’à ce que tu les réussisses.'
+          : "Claude n'a pas encore lu de document pour cette sélection. Les cartes et QCM apparaîtront dès qu'une fiche sera prête.",
       to: 'cours',
-      label: 'Voir les cours',
+      label: t.key === 'errors' ? '' : 'Voir les cours',
     })}</div>`;
   }
   if (!t.ids.length) {
@@ -128,12 +162,15 @@ export function render() {
   }
   const total = t.ids.length;
   if (t.index >= total) {
-    const ok = t.results.filter((r) => r.ok).length;
+    const firstTry = new Map();
+    for (const r of t.results) if (!firstTry.has(r.id)) firstTry.set(r.id, r.ok);
+    const ok = [...firstTry.values()].filter(Boolean).length;
+    const n = firstTry.size;
     return html`<div class="train">${head(t.label, t.back)}</div>
       <div class="tcard tdone">
         <span class="tag">Séance terminée</span>
-        <div class="score">${ok}<span>/${t.results.length}</span></div>
-        <p class="muted">${ok / t.results.length >= 0.8 ? 'Excellent, tu maîtrises bien.' : ok / t.results.length >= 0.5 ? 'Pas mal. Les questions ratées reviendront plus souvent.' : 'Ça vaut le coup de relire le cours : les questions ratées reviendront dès demain.'}</p>
+        <div class="score">${ok}<span>/${n}</span></div>
+        <p class="muted">${ok / n >= 0.8 ? 'Excellent, tu maîtrises bien.' : ok / n >= 0.5 ? 'Pas mal. Les questions ratées reviendront plus vite.' : 'Ça vaut le coup de relire le cours : les questions ratées sont dans ton carnet d’erreurs.'}</p>
         ${t.changes?.length
           ? html`<div class="changes">${t.changes.map((c) => html`<div>${icon('check', 12)} <strong>${c.chapter}</strong> <span class="muted">· ${c.subject} → ${CHAPTER_STATES[c.state]}</span></div>`)}</div>`
           : ''}
@@ -148,7 +185,7 @@ export function render() {
     t.index++;
     return render();
   }
-  return html`<div class="train">${head(t.label, t.back)}<span class="train-count">${t.index + 1} / ${total}</span></div>
+  return html`<div class="train">${head(t.label, t.back)}<span class="train-count">${Math.min(t.index + 1, total)} / ${total}</span></div>
     <div class="train-progress">${progressBar(t.index / total)}</div>
     ${card(item, t)}
   </div>`;
@@ -165,8 +202,8 @@ export function onKey(ev) {
       refresh();
       return true;
     }
-    if (t.revealed && (ev.key === '1' || ev.key === '2')) {
-      answer(ev.key === '2');
+    if (t.revealed && ev.key >= '1' && ev.key <= '4') {
+      answer(Number(ev.key));
       next();
       return true;
     }
@@ -188,7 +225,7 @@ function choose(i) {
   const item = ui.bank.byId.get(t.ids[t.index]);
   if (t.chosen != null || !item) return;
   t.chosen = i;
-  answer(i === item.answer);
+  answer(i === item.answer ? 3 : 1);
   refresh();
 }
 
@@ -197,8 +234,8 @@ on({
     ui.train.revealed = true;
     refresh();
   },
-  'train:card': (el) => {
-    answer(el.dataset.ok === '1');
+  'train:grade': (el) => {
+    answer(Number(el.dataset.grade));
     next();
   },
   'train:choose': (el) => choose(Number(el.dataset.i)),
@@ -209,7 +246,7 @@ on({
   },
   'train:all': () => {
     const scope = scopeOf(ui.train.key);
-    ui.train = { ...ui.train, ids: buildSession(getState(), scope.items, { ...scope.opts, all: true }), index: 0, results: [], changes: null };
+    ui.train = { ...ui.train, ids: buildSession(getState(), scope.items, { ...scope.opts, all: true }), index: 0, results: [], requeued: new Set(), changes: null };
     refresh();
   },
   'train:source': (el) => {
