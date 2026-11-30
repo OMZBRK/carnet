@@ -40,7 +40,7 @@ cd carnet
 npm start          # ouvre http://127.0.0.1:4317
 ```
 
-Sous Windows, un double-clic sur `Lancer Carnet.bat` suffit.
+Sous Windows, double-clic sur **`Installer Carnet.bat`** : il crée l'icône Carnet (Bureau et menu Démarrer), qui ouvre l'application dans sa propre fenêtre, et lance le serveur discrètement à chaque ouverture de session. Pour désinstaller : `powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -Uninstall`. Sinon, `Lancer Carnet.bat` démarre Carnet ponctuellement.
 
 Ensuite, dans **Réglages** :
 1. **Moodle** : suivre les étapes pour récupérer le jeton de l'application mobile (aucun mot de passe n'est demandé ni stocké).
