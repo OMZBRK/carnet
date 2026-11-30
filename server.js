@@ -365,6 +365,15 @@ const routes = {
     return { ok: true };
   },
   'GET /api/quiz': async () => ({ items: await ai.bank() }),
+  'POST /api/ai/videos': async (req) => {
+    const { subject, chapters } = await readBody(req);
+    if (!subject || !Array.isArray(chapters) || !chapters.length) throw new HttpError(400, 'Aucun chapitre.');
+    try {
+      return await ai.videos({ subject: String(subject).slice(0, 200), chapters: chapters.map((c) => String(c).slice(0, 200)) });
+    } catch (err) {
+      throw new HttpError(502, err.message);
+    }
+  },
   'POST /api/server/restart': async () => {
     const args = [join(ROOT, 'server.js'), '--restart'];
     const child = spawn(process.execPath, args, { cwd: ROOT, env: process.env, detached: true, stdio: 'ignore', windowsHide: true });

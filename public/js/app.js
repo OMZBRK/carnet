@@ -15,6 +15,7 @@ import * as train from './views/train.js';
 import * as projects from './views/projects.js';
 import * as revisions from './views/revisions.js';
 import * as notes from './views/notes.js';
+import * as perso from './views/perso.js';
 import * as exam from './views/exam.js';
 import * as settings from './views/settings.js';
 import * as D from './dates.js';
@@ -26,6 +27,7 @@ const VIEWS = [
   { id: 'projects', label: 'Projets', icon: 'layers', mod: projects },
   { id: 'revisions', label: 'Révisions', icon: 'book', mod: revisions },
   { id: 'notes', label: 'Notes', icon: 'target', mod: notes },
+  { id: 'perso', label: 'Perso', icon: 'sparkle', mod: perso },
   { id: 'settings', label: 'Réglages', icon: 'sliders', mod: settings },
 ];
 // Pages sans entrée dans le menu (elles allument celle de leur rubrique).

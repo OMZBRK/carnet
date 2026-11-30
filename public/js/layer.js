@@ -41,6 +41,9 @@ export function renderLayer() {
   }
   const key = `${L.type}:${L.id ?? ''}`;
   if (mounted && mounted.key === key) {
+    // Contenu identique : on ne touche à rien (une vidéo en cours de lecture ne redémarre pas).
+    if (mounted.html === String(content)) return;
+    mounted.html = String(content);
     const body = mounted.panel.querySelector('.drawer-body');
     const scroll = body ? body.scrollTop : 0;
     mounted.panel.innerHTML = String(content);
@@ -55,7 +58,7 @@ export function renderLayer() {
   const panel = el.querySelector('.layer-panel');
   panel.innerHTML = String(content);
   root.append(el);
-  mounted = { key, el, panel };
+  mounted = { key, el, panel, html: String(content) };
   void el.offsetWidth; // force le calcul de la position de départ pour que la transition joue
   el.classList.add('open');
   setTimeout(() => panel.querySelector('[autofocus]')?.focus(), 80);

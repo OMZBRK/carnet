@@ -106,7 +106,7 @@ export function examDateOf(sub) {
 export function upcomingExams(s) {
   const today = startOfDay();
   return activeSubjects(s)
-    .filter((x) => x.examDate && parseDay(x.examDate) >= today)
+    .filter((x) => x.kind !== 'perso' && x.examDate && parseDay(x.examDate) >= today)
     .sort((a, b) => a.examDate.localeCompare(b.examDate));
 }
 

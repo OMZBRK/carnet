@@ -43,7 +43,7 @@ function allDayItems(s, day) {
   const key = D.dayKey(day);
   const items = [];
   for (const sub of activeSubjects(s)) {
-    if (sub.examDate === key) items.push(html`<button class="chip chip-inv" data-action="subject:open" data-id="${sub.id}">Partiel · ${sub.name}</button>`);
+    if (sub.examDate === key) items.push(html`<button class="chip chip-inv" data-action="subject:open" data-id="${sub.id}">${sub.kind === 'perso' ? 'Fin' : 'Partiel'} · ${sub.name}</button>`);
   }
   for (const p of visibleProjects(s)) {
     if (p.due && D.dayKey(new Date(p.due)) === key) {

@@ -18,6 +18,7 @@ import { buildPlan } from '../plan.js';
 import { on } from '../actions.js';
 import { registerLayer, openLayer, closeLayer } from '../layer.js';
 import { loadContents } from '../sync.js';
+import { api } from '../api.js';
 import { planItemRow, syncButton, armedButton, confirmArmed } from './shared.js';
 import { linkExam } from './agenda.js';
 import * as D from '../dates.js';
@@ -60,7 +61,7 @@ function subjectCard(s, sub) {
     </div>
     <div>
       <div class="sc-name">${sub.name}</div>
-      <div class="sc-meta">${exam ? (days >= 0 ? `Partiel le ${D.F.long.format(exam)}` : `Partiel passé (${D.F.short.format(exam)})`) : 'Pas de date de partiel'}</div>
+      <div class="sc-meta">${sub.kind === 'perso' ? html`<span class="tag">Perso</span> ` : ''}${exam ? (days >= 0 ? `${sub.kind === 'perso' ? 'Fin visée le' : 'Partiel le'} ${D.F.long.format(exam)}` : `${sub.kind === 'perso' ? 'Échéance passée' : 'Partiel passé'} (${D.F.short.format(exam)})`) : 'Pas de date de partiel'}</div>
     </div>
     <div class="sc-foot">
       ${stackBar(pr.mastered, pr.doing, pr.total)}
@@ -181,7 +182,7 @@ function planningView(s) {
       return html`<section class="plan-day ${isToday ? 'is-today' : ''}">
         <div class="plan-day-head">
           <span class="plan-day-name">${D.dayTitle(day.date)}</span>
-          ${day.exams.map((x) => html`<span class="pill pill-inv">Partiel · ${x.name}</span>`)}
+          ${day.exams.map((x) => html`<span class="pill pill-inv">${x.kind === 'perso' ? 'Fin' : 'Partiel'} · ${x.name}</span>`)}
           <span class="muted">${count ? `${count} session${count > 1 ? 's' : ''} · ${D.minutesLabel(count * st.sessionMinutes)}` : ''}</span>
         </div>
         <div class="plan-items">
@@ -339,6 +340,55 @@ function moduleRow(m) {
   return html`<a class="res-item" href="${m.url || '#'}" target="_blank" rel="noopener">${icon('external', 15)}<span class="res-name">${m.name}</span><span class="res-meta">${label}</span></a>`;
 }
 
+// ---------------------------------------------------------------- vidéos par chapitre
+
+function videoRow(sub, c, x) {
+  return html`<button class="reset vid-row" data-action="video:open" data-subject="${sub.id}" data-chapter="${c.id}" data-video="${x.id}">
+    <img src="https://i.ytimg.com/vi/${x.id}/mqdefault.jpg" alt="" loading="lazy" />
+    <span><strong>${x.title}</strong><small>${[x.channel, x.minutes ? `${x.minutes} min` : '', x.language ? x.language.toUpperCase() : ''].filter(Boolean).join(' · ')}</small><small class="faint">${x.why}</small></span>
+  </button>`;
+}
+
+function videosSection(s, sub) {
+  if (!sub.chapters.length) return '';
+  const v = ui.videoSearch?.[sub.id];
+  const withVids = sub.chapters.filter((c) => s.videos[c.id]?.length);
+  const missing = sub.chapters.length - withVids.length;
+  return html`<section class="drawer-section">
+    <div class="section-head"><h3>Vidéos</h3><span class="muted">${withVids.length}/${sub.chapters.length} chapitres</span></div>
+    ${withVids.map((c) => html`<div class="vid-chapter"><span class="vid-chapter-title">${c.title}</span>${s.videos[c.id].map((x) => videoRow(sub, c, x))}</div>`)}
+    ${missing
+      ? html`<button class="btn btn-secondary btn-sm ${v?.loading ? 'spin' : ''}" data-action="video:search" data-id="${sub.id}" ${v?.loading ? 'disabled' : ''}>${icon(v?.loading ? 'refresh' : 'play', 13)} ${v?.loading ? 'Claude cherche des vidéos… (1 à 3 min)' : withVids.length ? `Chercher pour les ${missing} autres chapitres` : 'Trouver des vidéos pour chaque chapitre'}</button>`
+      : ''}
+    ${v?.error ? html`<p class="muted" style="margin-top:8px">${v.error}</p>` : ''}
+  </section>`;
+}
+
+registerLayer('video', (L) => {
+  const s = getState();
+  const sub = findSubject(s, L.subject);
+  const list = s.videos[L.chapter] || [];
+  const x = list.find((v) => v.id === L.id);
+  const ch = sub?.chapters.find((c) => c.id === L.chapter);
+  if (!x || !sub) return null;
+  return html`<div class="drawer">
+    <div class="drawer-head"><button class="link-btn" data-action="subject:open" data-id="${sub.id}">${icon('arrowL', 13)} ${sub.name}</button><button class="icon-btn" data-action="layer:close" aria-label="Fermer">${icon('x')}</button></div>
+    <div class="drawer-body">
+      <div class="vid-player"><iframe src="https://www.youtube-nocookie.com/embed/${x.id}?rel=0" title="${x.title}" allow="accelerometer; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div>
+      <h2 class="fiche-title" style="margin-top:16px">${x.title}</h2>
+      <p class="muted" style="font-size:13px">${[x.channel, x.minutes ? `${x.minutes} min` : ''].filter(Boolean).join(' · ')}${ch ? ` · chapitre « ${ch.title} »` : ''}</p>
+      <p style="font-size:13.5px;margin:10px 0 14px">${x.why}</p>
+      <div class="actions-row">
+        <a class="btn btn-secondary btn-sm" href="${x.url}" target="_blank" rel="noopener">Ouvrir sur YouTube ${icon('external', 12)}</a>
+        <button class="btn btn-ghost btn-sm" data-action="video:remove" data-chapter="${L.chapter}" data-video="${x.id}" data-subject="${sub.id}">${icon('x', 12)} Pas pertinente</button>
+      </div>
+      ${list.length > 1
+        ? html`<div class="side-block" style="margin-top:22px"><h3>Autres vidéos du chapitre</h3>${list.filter((v) => v.id !== x.id).map((v) => videoRow(sub, ch, v))}</div>`
+        : ''}
+    </div>
+  </div>`;
+});
+
 registerLayer('subject', (L) => {
   const s = getState();
   const sub = findSubject(s, L.id);
@@ -351,19 +401,23 @@ registerLayer('subject', (L) => {
   const sections = sub.courseId ? ui.contents[sub.courseId]?.sections : null;
   return html`<div class="drawer">
     <div class="drawer-head">
-      <span class="kicker">${sub.courseId ? html`${icon('link', 13)} Cours Moodle` : 'Matière'}</span>
+      <span class="kicker">${sub.courseId ? html`${icon('link', 13)} Cours Moodle` : sub.kind === 'perso' ? 'Formation perso' : 'Matière'}</span>
       <button class="icon-btn" data-action="layer:close" aria-label="Fermer">${icon('x')}</button>
     </div>
     <div class="drawer-body">
       <input id="s-name" class="title-input" value="${sub.name}" data-input="subject:name" data-id="${sub.id}" aria-label="Nom de la matière" autocomplete="off" />
       <div class="props">
-        <div class="prop"><span class="prop-label">Partiel</span><div class="prop-value">
+        ${sub.kind === 'perso' && sub.url
+          ? html`<div class="prop"><span class="prop-label">Plateforme</span><div class="prop-value"><a class="btn btn-secondary btn-sm" href="${sub.url}" target="_blank" rel="noopener">${sub.provider || 'Ouvrir'} ${icon('external', 12)}</a></div></div>`
+          : ''}
+        <div class="prop"><span class="prop-label">${sub.kind === 'perso' ? 'Fin visée' : 'Partiel'}</span><div class="prop-value">
           <input type="date" class="input input-sm" value="${sub.examDate || ''}" data-change="subject:exam-date" data-id="${sub.id}" />
           <input type="time" class="input input-sm" value="${sub.examTime || ''}" data-change="subject:exam-time" data-id="${sub.id}" ${sub.examDate ? '' : 'disabled'} />
           ${exam ? html`<span class="muted">${D.countdown(exam)}</span>` : ''}
         </div></div>
         ${grade ? html`<div class="prop"><span class="prop-label">Note Moodle</span><div class="prop-value"><span class="pill">${grade}</span></div></div>` : ''}
       </div>
+      ${sub.note ? html`<div class="notice">${icon('files')}<div>${sub.note}</div></div>` : ''}
       <div class="minis">
         <div class="mini"><span>Maîtrise</span><strong>${Math.round(pr.pct * 100)} %</strong></div>
         <div class="mini"><span>Chapitres</span><strong>${pr.mastered}/${pr.total}</strong></div>
@@ -379,6 +433,8 @@ registerLayer('subject', (L) => {
           (c) => html`<div class="chapter s${c.state}">
             <button class="glyph g-${c.state}" data-action="chapter:cycle" data-id="${sub.id}" data-chapter="${c.id}" title="${CHAPTER_STATES[c.state]} · cliquer pour changer">${c.state === 2 ? icon('check', 9) : ''}</button>
             <input class="chapter-input" id="ch-${c.id}" value="${c.title}" data-input="chapter:title" data-id="${sub.id}" data-chapter="${c.id}" autocomplete="off" />
+            ${c.hours ? html`<span class="chapter-hours">${c.hours} h</span>` : ''}
+            ${s.videos[c.id]?.length ? html`<button class="icon-btn chapter-doc" data-action="video:open" data-subject="${sub.id}" data-chapter="${c.id}" data-video="${s.videos[c.id][0].id}" title="${s.videos[c.id].length} vidéo(s)">${icon('play', 13)}</button>` : ''}
             ${c.docId ? html`<a class="icon-btn chapter-doc" href="#/doc/${c.docId}" title="Ouvrir le support de cours">${icon('files', 14)}</a>` : ''}
             <span class="chapter-state">${CHAPTER_STATES[c.state]}</span>
             <button class="icon-btn" data-action="chapter:delete" data-id="${sub.id}" data-chapter="${c.id}" title="Supprimer">${icon('x', 14)}</button>
@@ -395,7 +451,7 @@ registerLayer('subject', (L) => {
             ? html`<a class="btn btn-secondary btn-sm" href="#/exam/${sub.id}">${icon('clock', 13)} Partiel blanc</a>`
             : ''}
           ${sub.courseId ? html`<a class="btn btn-ghost btn-sm" href="#/cours" data-action="subject:docs" data-course="${sub.courseId}">${icon('files', 13)} Documents</a>` : ''}
-          <a class="btn btn-ghost btn-sm" href="#/notes" data-action="grades:open" data-id="${sub.id}">${icon('target', 13)} Notes</a>
+          ${sub.kind === 'perso' ? '' : html`<a class="btn btn-ghost btn-sm" href="#/notes" data-action="grades:open" data-id="${sub.id}">${icon('target', 13)} Notes</a>`}
           <button class="btn btn-ghost btn-sm" data-action="timer:start-for" data-subject="${sub.id}">${icon('play', 12)} Lancer une session</button>
         </div>
         ${ui.bulkOpen
@@ -403,6 +459,7 @@ registerLayer('subject', (L) => {
               <div class="actions-row"><button class="btn btn-primary btn-sm" data-action="chapter:bulk-add" data-id="${sub.id}">Ajouter les chapitres</button><button class="btn btn-ghost btn-sm" data-action="chapter:bulk-toggle">Annuler</button></div>`
           : ''}
       </section>
+      ${videosSection(s, sub)}
       ${resources(sub)}
     </div>
     <div class="drawer-foot">
@@ -441,6 +498,42 @@ on({
       if (s.cards[el.dataset.id]) s.cards[el.dataset.id].resolved = Date.now();
     }),
   'subject:open': (el) => openSubject(el.dataset.id),
+  'video:open': (el) => openLayer({ type: 'video', id: el.dataset.video, chapter: el.dataset.chapter, subject: el.dataset.subject, wide: true }),
+  'video:remove': (el) => {
+    update((s) => {
+      s.videos[el.dataset.chapter] = (s.videos[el.dataset.chapter] || []).filter((v) => v.id !== el.dataset.video);
+    });
+    openSubject(el.dataset.subject);
+  },
+  'video:search': async (el) => {
+    const id = el.dataset.id;
+    const s = getState();
+    const sub = findSubject(s, id);
+    const todo = sub.chapters.filter((c) => !s.videos[c.id]?.length).slice(0, 12);
+    if (!todo.length) return;
+    ui.videoSearch = ui.videoSearch || {};
+    ui.videoSearch[id] = { loading: true };
+    refresh();
+    try {
+      const r = await api('/api/ai/videos', { method: 'POST', body: { subject: sub.name, chapters: todo.map((c) => c.title) } });
+      const norm = (t) => String(t).toLowerCase().replace(/\s+/g, ' ').trim();
+      let found = 0;
+      update((st) => {
+        r.chapters.forEach((rc, i) => {
+          const ch = todo.find((c) => norm(c.title) === norm(rc.title)) || todo[i];
+          if (ch && rc.videos.length) {
+            st.videos[ch.id] = rc.videos;
+            found++;
+          }
+        });
+      });
+      ui.videoSearch[id] = { done: true };
+      toast(found ? `Vidéos trouvées pour ${found} chapitre${found > 1 ? 's' : ''}` : 'Aucune vidéo pertinente trouvée');
+    } catch (err) {
+      ui.videoSearch[id] = { error: err.message };
+    }
+    refresh();
+  },
   'subject:docs': (el) => {
     ui.libCourse = Number(el.dataset.course);
     ui.libQuery = '';

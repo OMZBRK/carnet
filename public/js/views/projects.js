@@ -145,6 +145,22 @@ registerLayer('project', (L) => {
           </select>
         </div></div>
         ${p.moodle
+          ? ''
+          : html`<div class="prop"><span class="prop-label">Type</span><div class="prop-value">${segmented(
+              [
+                ['school', 'École'],
+                ['perso', 'Perso'],
+              ],
+              p.kind === 'perso' ? 'perso' : 'school',
+              'project:kind',
+              `data-id="${p.id}"`,
+              'seg-sm',
+            )}</div></div>`}
+        <div class="prop"><span class="prop-label">Lien</span><div class="prop-value">
+          <input class="input input-sm" style="flex:1" value="${p.link || ''}" placeholder="GitHub, Figma, document…" data-change="project:link" data-id="${p.id}" />
+          ${/^https?:\/\//.test(p.link || '') ? html`<a class="icon-btn" href="${p.link}" target="_blank" rel="noopener" title="Ouvrir">${icon('external', 14)}</a>` : ''}
+        </div></div>
+        ${p.moodle
           ? html`<div class="prop"><span class="prop-label">Moodle</span><div class="prop-value">
               ${submissionLabel(p.moodle.submission)}
               ${p.moodle.graded ? html`<span class="pill">Note : ${p.moodle.graded}</span>` : ''}
@@ -210,6 +226,12 @@ on({
       p.dueEdited = true;
     }),
   'project:subject': (el) => withProject(el.dataset.id, (p) => (p.subjectId = el.value || null)),
+  'project:kind': (el) => withProject(el.dataset.id, (p) => (p.kind = el.dataset.value === 'perso' ? 'perso' : undefined)),
+  'project:link': (el) =>
+    withProject(el.dataset.id, (p) => {
+      const v = el.value.trim();
+      p.link = !v ? '' : /^https?:\/\//i.test(v) ? v : `https://${v}`;
+    }),
   'project:task-add': (el) => {
     const text = el.value.trim();
     if (!text) return;

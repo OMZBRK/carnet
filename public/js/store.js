@@ -27,6 +27,7 @@ const DEFAULTS = () => ({
   grading: {},
   feynman: [],
   mockExams: [],
+  videos: {},
 });
 
 export const ui = {
@@ -77,6 +78,7 @@ export function normalize(s) {
     grading: s.grading && typeof s.grading === 'object' ? s.grading : {},
     feynman: Array.isArray(s.feynman) ? s.feynman : [],
     mockExams: Array.isArray(s.mockExams) ? s.mockExams : [],
+    videos: s.videos && typeof s.videos === 'object' ? s.videos : {},
   };
 }
 

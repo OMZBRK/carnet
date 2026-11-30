@@ -430,3 +430,160 @@ button.grade-row:hover {
     display: none;
   }
 }
+
+/* ---------------------------------------------------------------- perso */
+
+.perso-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 14px;
+}
+.perso-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  text-align: left;
+}
+.perso-project {
+  transition: border-color 0.15s, box-shadow 0.2s;
+}
+.perso-project:hover {
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow);
+}
+.perso-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+.perso-top h3 {
+  font-size: 16px;
+  letter-spacing: -0.01em;
+}
+.perso-top p {
+  font-size: 12.5px;
+  margin-top: 2px;
+}
+.perso-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12.5px;
+}
+.perso-nums {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.perso-nums strong {
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+}
+.perso-desc {
+  font-size: 13px;
+  color: var(--fg-2);
+}
+.perso-card .actions-row {
+  margin-top: 0;
+}
+.chapter-hours {
+  flex: none;
+  font-size: 11.5px;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+.form-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.form-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--fg-2);
+}
+
+/* ---------------------------------------------------------------- vidéos */
+
+.vid-chapter {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 14px;
+}
+.vid-chapter-title {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--muted);
+}
+.vid-row {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  width: calc(100% + 12px);
+  margin: 0 -6px;
+  padding: 6px;
+  border-radius: 8px;
+  transition: background 0.12s;
+}
+.vid-row:hover {
+  background: var(--surface);
+}
+.vid-row img {
+  flex: none;
+  width: 112px;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 6px;
+  background: var(--surface-2);
+}
+.vid-row span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.vid-row strong {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.vid-row small {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.vid-row small.faint {
+  color: var(--faint);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.vid-player {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #000;
+}
+.vid-player iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
