@@ -238,3 +238,36 @@
 .iv-today h2 {
   margin: 2px 0 0;
 }
+
+/* retours */
+.iv-debrief {
+  border-color: var(--fg);
+}
+.iv-debrief-sum {
+  font-size: 14.5px;
+  line-height: 1.6;
+  margin: 0 0 14px;
+}
+.iv-debrief-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 14px 22px;
+}
+.iv-debrief-grid h3 {
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 0 0 6px;
+}
+.iv-debrief-grid ul {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+.page-head .seg button {
+  white-space: nowrap;
+}

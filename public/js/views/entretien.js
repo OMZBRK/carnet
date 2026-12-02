@@ -71,6 +71,18 @@ function countdownLabel(date) {
   return h ? `dans ${h} h ${String(m).padStart(2, '0')}` : `dans ${m} min`;
 }
 
+// ---------------------------------------------------------------- retours après l'entretien
+
+function debriefCard(iv) {
+  const d = iv.debrief;
+  if (!d) return '';
+  return html`<section class="card iv-card iv-debrief">
+    <div class="card-head"><div><h2>Retours de l'entretien</h2><p class="sub">${d.by ? `${d.by} · ` : ''}${D.F.short.format(new Date(d.at))}</p></div></div>
+    <p class="iv-debrief-sum">${d.summary}</p>
+    <div class="iv-debrief-grid">${d.groups.map((g) => html`<div><h3>${g.title}</h3><ul>${g.items.map((x) => html`<li>${x}</li>`)}</ul></div>`)}</div>
+  </section>`;
+}
+
 // ---------------------------------------------------------------- onglet Préparer
 
 function pitchCard(iv) {
@@ -242,7 +254,7 @@ export function render() {
       </div>
       <div class="head-actions"><span class="seg">${[['prep', 'Préparer'], ['train', "S'entraîner"], ['day', 'Le jour J']].map(([k, l]) => html`<button class="${k === tab ? 'on' : ''}" data-action="iv:tab" data-value="${k}">${l}</button>`)}</span></div>
     </header>
-    ${tab === 'train' ? practiceView(iv) : tab === 'day' ? dayView(iv) : html`${pitchCard(iv)}${storiesCard(iv)}${questionsCard(iv)}${askCard(iv)}
+    ${tab === 'train' ? practiceView(iv) : tab === 'day' ? html`${debriefCard(iv)}${dayView(iv)}` : html`${debriefCard(iv)}${pitchCard(iv)}${storiesCard(iv)}${questionsCard(iv)}${askCard(iv)}
       <p class="faint iv-foot">Les réponses proposées sont des points de départ construits à partir de ce que Carnet sait de toi : dis-les avec tes mots et complète les [crochets].</p>`}`;
 }
 
