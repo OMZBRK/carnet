@@ -30,6 +30,8 @@ const DEFAULTS = () => ({
   videos: {},
   // Maquette du semestre (null = détectée automatiquement, false = désactivée).
   curriculum: null,
+  // Préparations d'entretien (pitch, questions, réponses, entraînements, checklist).
+  interviews: [],
 });
 
 export const ui = {
@@ -85,6 +87,7 @@ export function normalize(s) {
     feynman: Array.isArray(s.feynman) ? s.feynman : [],
     mockExams: Array.isArray(s.mockExams) ? s.mockExams : [],
     videos: s.videos && typeof s.videos === 'object' ? s.videos : {},
+    interviews: Array.isArray(s.interviews) ? s.interviews : [],
   };
 }
 

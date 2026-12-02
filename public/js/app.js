@@ -20,6 +20,7 @@ import * as exam from './views/exam.js';
 import * as settings from './views/settings.js';
 import * as methods from './views/methods.js';
 import * as matiere from './views/matiere.js';
+import * as entretien from './views/entretien.js';
 import * as D from './dates.js';
 
 const VIEWS = [
@@ -39,6 +40,7 @@ const HIDDEN = [
   { id: 'train', navAs: 'revisions', mod: train },
   { id: 'exam', navAs: 'revisions', mod: exam },
   { id: 'matiere', navAs: 'revisions', mod: matiere },
+  { id: 'entretien', navAs: 'perso', mod: entretien },
 ];
 const ALL_VIEWS = [...VIEWS, ...HIDDEN];
 

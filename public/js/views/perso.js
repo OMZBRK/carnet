@@ -102,6 +102,7 @@ export function render() {
       <div class="head-actions">
         <button class="btn btn-secondary btn-sm" data-action="perso:new-formation">${icon('plus', 13)} Formation</button>
         <button class="btn btn-secondary btn-sm" data-action="perso:new-project">${icon('plus', 13)} Projet perso</button>
+        <a class="btn btn-primary btn-sm" href="#/entretien">${icon('target', 13)} Entretiens</a>
       </div>
     </header>
 

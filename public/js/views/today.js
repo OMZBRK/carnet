@@ -7,6 +7,7 @@ import { on } from '../actions.js';
 import { planItemRow, deadlineRow, examRow } from './shared.js';
 import { bankFor, dueStats } from '../docs.js';
 import * as D from '../dates.js';
+import { nextInterview } from './entretien.js';
 import { methodById, methodOfDay, readyDocs, subjectsWithQuestions } from '../methods.js';
 import { pomodorosToday, timerState, POMO } from '../timer.js';
 import { docSelect } from './methods.js';
@@ -202,6 +203,20 @@ function examsCard(s, exams) {
   </section>`;
 }
 
+// Entretien dans les 7 prochains jours : accès direct à la préparation.
+function interviewCard(s) {
+  const iv = nextInterview(s);
+  if (!iv || !iv.date || iv.date - Date.now() > 7 * D.DAY) return '';
+  const done = new Set(iv.practice.map((x) => x.qid)).size;
+  const when = new Date(iv.date);
+  const sameDay = D.startOfDay(when).getTime() === D.startOfDay().getTime();
+  return html`<section class="card iv-today" style="margin-bottom:20px">
+    <div class="card-head"><div><p class="eyebrow">${sameDay ? "Aujourd'hui" : D.capitalize(D.F.full.format(when))} · ${when.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}${iv.place ? ` · ${iv.place}` : ''}</p><h2>${iv.title}</h2></div></div>
+    <p class="muted" style="font-size:13px;margin:0 0 12px">${done}/${iv.questions.length} questions travaillées · pitch ${iv.pitch?.fr ? 'prêt' : 'à écrire'}</p>
+    <div class="actions-row" style="margin:0"><a class="btn btn-primary btn-sm" href="#/entretien/${iv.id}">Préparer</a><a class="btn btn-secondary btn-sm" href="#/entretien/${iv.id}" data-action="iv:open-train" data-id="${iv.id}">${icon('play', 10)} Simulation</a></div>
+  </section>`;
+}
+
 export function render() {
   const s = getState();
   const m = getMeta();
@@ -233,6 +248,7 @@ export function render() {
       <div><p class="eyebrow">${D.capitalize(D.F.full.format(now))}</p><h1>${greet}${first ? `, ${first}` : ''}.</h1></div>
     </header>
     ${onboarding(s, m)}
+    ${interviewCard(s)}
     <section class="stats">
       ${next
         ? tile({ label: 'Prochain partiel', value: D.countdown(D.parseDay(next.examDate)), sub: `${next.name} · ${D.F.short.format(D.parseDay(next.examDate))}`, action: 'subject:open', id: next.id })

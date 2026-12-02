@@ -419,6 +419,15 @@ const routes = {
     setTimeout(() => process.exit(0), 300);
     return { ok: true };
   },
+  'POST /api/ai/interview': async (req) => {
+    const { question, answer, role, profile, lang } = await readBody(req);
+    if (!String(question || '').trim() || String(answer || '').trim().length < 20) throw new HttpError(400, 'Réponse trop courte.');
+    try {
+      return await ai.interview({ question, answer, role, profile, lang });
+    } catch (err) {
+      throw new HttpError(502, err.message);
+    }
+  },
   'POST /api/ai/feynman': async (req) => {
     const { docId, concept, explanation } = await readBody(req);
     if (!docId || !concept || !String(explanation || '').trim()) throw new HttpError(400, 'Explication vide.');
