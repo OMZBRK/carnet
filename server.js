@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { Readable } from 'node:stream';
 import { exec } from 'node:child_process';
 import * as moodle from './lib/moodle.js';
+import * as git from './lib/git.js';
 import { parseICS } from './lib/ics.js';
 import { createLibrary } from './lib/library.js';
 import { createAI } from './lib/ai.js';
@@ -129,7 +130,10 @@ const escapeHtml = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '
 
 function meta(config) {
   const m = config.moodle;
+  const g = config.git || {};
+  const gitMeta = (k) => (g[k] ? { connected: true, login: g[k].login, name: g[k].name, url: g[k].url || null, profile: g[k].profile || null, hasToken: !!g[k].token } : { connected: false });
   return {
+    git: { gitlab: gitMeta('gitlab'), github: gitMeta('github') },
     moodle: m?.token
       ? { connected: true, fullname: m.fullname, firstname: m.firstname, site: moodle.SITE, connectedAt: m.connectedAt }
       : { connected: false, site: moodle.SITE, expired: !!config.moodleExpired },
@@ -320,6 +324,16 @@ function openWithSystem(path) {
 
 // ---------------------------------------------------------------- routes
 
+// Petit cache en mémoire pour les appels GitLab / GitHub.
+const gitCache = new Map();
+async function cached(key, ttl, fn, fresh = false) {
+  const hit = gitCache.get(key);
+  if (hit && !fresh && Date.now() - hit.at < ttl) return hit.value;
+  const value = await fn();
+  gitCache.set(key, { at: Date.now(), value });
+  return value;
+}
+
 // Version de l'état : change à chaque enregistrement (et à chaque démarrage du serveur).
 let stateRev = Date.now();
 
@@ -499,6 +513,64 @@ const routes = {
     delete config.moodleExpired;
     await writeJSON(FILES.config, config);
     return { meta: meta(config) };
+  },
+
+  // ------------------------------------------------------------ GitLab / GitHub
+  'POST /api/git/connect': async (req) => {
+    const { provider, url, token, login } = await readBody(req);
+    if (!['gitlab', 'github'].includes(provider)) throw new HttpError(400, 'Service inconnu.');
+    const cfg = { url: provider === 'gitlab' ? String(url || 'https://gitlab.esiea.fr').trim() : null, token: String(token || '').trim(), login: String(login || '').trim() };
+    if (provider === 'gitlab' && !/^https:\/\/[^\s/]+/.test(cfg.url)) throw new HttpError(400, "Adresse GitLab invalide (elle doit commencer par https://).");
+    if (provider === 'gitlab' && !cfg.token) throw new HttpError(400, 'Colle un jeton d’accès personnel GitLab (droit read_api).');
+    if (provider === 'github' && !cfg.token && !cfg.login) throw new HttpError(400, 'Indique ton identifiant GitHub ou un jeton.');
+    let me;
+    try {
+      me = await git.client(provider, cfg).me();
+    } catch (err) {
+      throw new HttpError(400, err.message);
+    }
+    const config = await readJSON(FILES.config, {});
+    config.git = { ...(config.git || {}), [provider]: { ...cfg, login: me.login, name: me.name, profile: me.url, connectedAt: Date.now() } };
+    await writeJSON(FILES.config, config);
+    gitCache.clear();
+    return { meta: meta(config) };
+  },
+  'POST /api/git/disconnect': async (req) => {
+    const { provider } = await readBody(req);
+    const config = await readJSON(FILES.config, {});
+    if (config.git) delete config.git[provider];
+    await writeJSON(FILES.config, config);
+    gitCache.clear();
+    return { meta: meta(config) };
+  },
+  'GET /api/git/repos': async () => {
+    const config = await readJSON(FILES.config, {});
+    const out = [];
+    const errors = [];
+    for (const provider of ['gitlab', 'github']) {
+      const cfg = config.git?.[provider];
+      if (!cfg) continue;
+      try {
+        const list = await cached(`repos:${provider}`, 5 * 60000, () => git.client(provider, cfg).repos());
+        out.push(...list.map((r) => ({ ...r, provider })));
+      } catch (err) {
+        errors.push(`${provider === 'gitlab' ? 'GitLab' : 'GitHub'} : ${err.message}`);
+      }
+    }
+    out.sort((a, b) => (b.activity || 0) - (a.activity || 0));
+    return { repos: out, errors };
+  },
+  'GET /api/git/repo': async (req, url) => {
+    const provider = url.searchParams.get('provider');
+    const id = url.searchParams.get('id') || '';
+    const config = await readJSON(FILES.config, {});
+    const cfg = config.git?.[provider];
+    if (!cfg) throw new HttpError(400, `${provider === 'gitlab' ? 'GitLab' : 'GitHub'} n'est pas connecté.`);
+    try {
+      return await cached(`repo:${provider}:${id}`, 2 * 60000, () => git.client(provider, cfg).details(id), url.searchParams.get('fresh') === '1');
+    } catch (err) {
+      throw new HttpError(502, err.message);
+    }
   },
 
   'POST /api/moodle/disconnect': async () => {

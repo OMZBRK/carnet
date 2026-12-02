@@ -13,6 +13,7 @@ import {
 } from '../model.js';
 import { on } from '../actions.js';
 import { registerLayer, openLayer, closeLayer } from '../layer.js';
+import { repoSection } from './git.js';
 import { syncButton, armedButton, confirmArmed } from './shared.js';
 import * as D from '../dates.js';
 
@@ -184,6 +185,7 @@ registerLayer('project', (L) => {
         <div class="section-head"><h3>Notes</h3></div>
         <textarea class="notes" id="p-notes" data-input="project:notes" data-id="${p.id}" placeholder="Idées, liens, points à vérifier…">${p.notes}</textarea>
       </section>
+      ${repoSection(p)}
     </div>
     <div class="drawer-foot">
       <span class="muted" style="font-size:12px">${p.moodle ? 'Synchronisé avec Moodle' : `Créé le ${D.F.short.format(new Date(p.createdAt))}`}</span>

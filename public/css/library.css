@@ -721,3 +721,129 @@ label.setting-row {
     padding: 20px;
   }
 }
+
+/* ---------------------------------------------------------------- GitLab / GitHub */
+.git-providers {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.git-form h3 {
+  font-size: 14px;
+  margin: 0 0 6px;
+}
+.git-form p,
+.git-steps {
+  font-size: 13px;
+  line-height: 1.55;
+  margin: 0 0 10px;
+}
+.git-steps {
+  padding-left: 18px;
+}
+.git-fields {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.git-fields .input,
+.git-fields .select {
+  flex: 1;
+  min-width: 180px;
+}
+.git-err {
+  font-size: 12.5px;
+  margin-top: 8px;
+}
+.git-repo .section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.git-actions {
+  display: inline-flex;
+  gap: 2px;
+}
+.git-path {
+  font-size: 13px;
+  margin: 0 0 10px;
+  color: var(--muted);
+}
+.git-path strong {
+  color: var(--fg);
+}
+.notice-strong {
+  border-color: var(--fg);
+}
+.git-warn {
+  margin-top: 4px;
+  font-weight: 600;
+}
+.git-pipes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0;
+}
+.git-pipe {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  padding: 4px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  color: inherit;
+  text-decoration: none;
+}
+.git-pipe small {
+  color: var(--muted);
+}
+.git-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid var(--fg);
+}
+.git-pipe.success .git-dot {
+  background: var(--fg);
+}
+.git-pipe.failed {
+  border-color: var(--fg);
+  font-weight: 600;
+}
+.git-pipe.failed .git-dot {
+  background: repeating-linear-gradient(45deg, var(--fg) 0 1.5px, transparent 1.5px 3px);
+}
+.git-sub {
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 14px 0 4px;
+}
+.git-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  color: inherit;
+  text-decoration: none;
+}
+.git-row:hover {
+  text-decoration: underline;
+}
+.git-row small {
+  width: 100%;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.git-row code {
+  font-size: 11.5px;
+  color: var(--muted);
+}
