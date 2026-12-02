@@ -197,12 +197,14 @@ registerLayer('week', (L) => {
   </div>`;
 });
 
-// Le dimanche (ou le lundi matin), le bilan s'ouvre une fois tout seul.
+// Le dimanche à partir de 18h, le bilan s'ouvre une fois tout seul.
+// Si Carnet n'a pas été ouvert le dimanche soir, il s'ouvre le lundi pour rattraper.
 export function maybeShowBilan(s) {
   const p = profileOf(s);
   if (!p.done || ui.layer || ui.weekAsked) return;
-  const day = new Date().getDay();
-  if (day !== 0 && day !== 1) return;
+  const now = new Date();
+  const day = now.getDay();
+  if (!(day === 0 && now.getHours() >= 18) && day !== 1) return;
   const ref = day === 1 ? D.addDays(new Date(), -1) : new Date();
   const wk = D.dayKey(D.startOfWeek(ref));
   if (p.lastBilan === wk) return;
