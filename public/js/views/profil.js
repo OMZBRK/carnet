@@ -17,7 +17,7 @@ import {
   GOAL_CHOICES,
   HIDEABLE,
 } from '../profile.js';
-import { missionOfDay, missionProgress } from '../mission.js';
+import { missionsOfDay, missionProgress } from '../mission.js';
 import { streak, heatmap, weekReport, activityByDay } from '../activity.js';
 import { startPomodoro } from '../timer.js';
 
@@ -103,29 +103,37 @@ export function maybeAskProfile(s) {
 // ---------------------------------------------------------------- mission du jour
 
 export function missionCard(s) {
-  const m = missionOfDay(s, { bankLoaded: ui.bank.loaded });
-  const prog = missionProgress(s, m);
+  const list = missionsOfDay(s, { bankLoaded: ui.bank.loaded });
+  const progs = list.map((m) => missionProgress(s, m));
   // Mission terminée automatiquement (cartes revues, minuteur) : on la note pour la série et le bilan.
-  if (prog.done && !prog.manual && !profileOf(s).missions?.[D.dayKey()]?.done) {
-    queueMicrotask(() => saveMission(m.id, true, true));
-  }
+  list.forEach((m, i) => {
+    const saved = profileOf(s).missions?.[D.dayKey()];
+    if (progs[i].done && !progs[i].manual && !saved?.items?.[m.id]?.done) queueMicrotask(() => saveMission(m.id, true, true, true));
+  });
+  const allDone = progs.every((x) => x.done);
   const st = streak(s);
   const r = summary(s);
-  return html`<section class="card mission ${prog.done ? 'done' : ''}">
-    <div class="mission-top">
-      <span class="eyebrow">${prog.done ? 'Mission accomplie' : 'Ta mission du jour'}</span>
-      <span class="mission-streak" title="${st.jokerLeft ? 'Joker de la semaine disponible' : 'Joker de la semaine utilisé'}">${st.days ? `Série : ${st.days} jour${st.days > 1 ? 's' : ''}` : 'Commence ta série'}${st.jokerLeft ? ' · joker dispo' : ''}</span>
-    </div>
+  const two = list.length > 1;
+  const row = (m, prog, main) => html`<div class="mission-item ${prog.done ? 'done' : ''} ${main ? '' : 'mission-second'}">
+    ${two ? html`<span class="mission-kind">${m.type === 'project' ? 'Rendu' : 'Révision'}</span>` : ''}
     <h2 class="mission-title">${m.title}</h2>
     <p class="mission-detail"><strong>${m.minutes} min</strong> · ${m.detail}</p>
     ${m.target || m.type === 'focus' ? html`<div class="mission-bar"><span style="width:${Math.round(prog.pct * 100)}%"></span></div>` : ''}
     <div class="mission-actions">
       ${prog.done
-        ? html`<span class="mission-ok">${icon('check', 14)} Bravo, c'est fait pour aujourd'hui${st.days > 1 ? ` : ${st.days} jours d'affilée` : ''}.</span>`
-        : html`<button class="btn btn-primary" data-action="mission:go" data-id="${m.id}">${icon('play', 11)} ${m.cta}</button>
+        ? html`<span class="mission-ok">${icon('check', 14)} Fait</span>`
+        : html`<button class="btn ${main ? 'btn-primary' : 'btn-secondary'}" data-action="mission:go" data-id="${m.id}">${icon('play', 11)} ${m.cta}</button>
           <button class="btn btn-ghost btn-sm" data-action="mission:done" data-id="${m.id}">C'est fait</button>`}
       <span class="mission-why muted">${m.reason}</span>
     </div>
+  </div>`;
+  return html`<section class="card mission ${allDone ? 'done' : ''}">
+    <div class="mission-top">
+      <span class="eyebrow">${allDone ? (two ? 'Missions accomplies' : 'Mission accomplie') : two ? 'Tes 2 missions du jour' : 'Ta mission du jour'}</span>
+      <span class="mission-streak" title="${st.jokerLeft ? 'Joker de la semaine disponible' : 'Joker de la semaine utilisé'}">${st.days ? `Série : ${st.days} jour${st.days > 1 ? 's' : ''}` : 'Commence ta série'}${st.jokerLeft ? ' · joker dispo' : ''}</span>
+    </div>
+    ${list.map((m, i) => row(m, progs[i], i === 0))}
+    ${allDone ? html`<p class="mission-ok">${icon('check', 14)} Bravo, c'est fait pour aujourd'hui${st.days > 1 ? ` : ${st.days} jours d'affilée` : ''}.</p>` : ''}
     ${!profileOf(s).done ? html`<button class="link-btn mission-profile" data-action="pf:open">Régler ton profil (${r.time} par jour)</button>` : ''}
   </section>`;
 }
@@ -217,11 +225,14 @@ export function profileSettings(s) {
 
 // ---------------------------------------------------------------- actions
 
-function saveMission(id, done, silent = false) {
+function saveMission(id, done, silent = false, auto = false) {
   update((s) => {
     const p = (s.profile ||= {});
     p.missions = p.missions || {};
-    p.missions[D.dayKey()] = { id, done, at: Date.now() };
+    const day = p.missions[D.dayKey()] || {};
+    // Une entrée par jour (pour la série) avec le détail de chaque mission.
+    const items = { ...(day.items || {}), [id]: { done, at: Date.now(), auto } };
+    p.missions[D.dayKey()] = { id: day.id || id, done: day.done || done, at: Date.now(), items };
     // On ne garde que les 120 derniers jours.
     const keys = Object.keys(p.missions).sort();
     for (const k of keys.slice(0, Math.max(0, keys.length - 120))) delete p.missions[k];
@@ -270,8 +281,8 @@ on({
   },
   'mission:go': (el) => {
     const s = getState();
-    const m = missionOfDay(s, { bankLoaded: ui.bank.loaded });
-    if (m.id !== el.dataset.id) return refresh();
+    const m = missionsOfDay(s, { bankLoaded: ui.bank.loaded }).find((x) => x.id === el.dataset.id);
+    if (!m) return refresh();
     if (m.projectId) {
       if (findProject(s, m.projectId)) openLayer({ type: 'project', id: m.projectId, wide: true });
       return;
@@ -284,7 +295,8 @@ on({
   },
   'mission:done': (el) => {
     saveMission(el.dataset.id, true);
-    toast('Mission accomplie. À demain !');
+    const left = missionsOfDay(getState(), { bankLoaded: ui.bank.loaded }).filter((m) => !missionProgress(getState(), m).done).length;
+    toast(left ? 'Mission faite. Plus qu’une !' : 'Missions accomplies. À demain !');
   },
   'week:open': () => openLayer({ type: 'week' }),
   'week:shift': (el) => {

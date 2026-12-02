@@ -277,3 +277,28 @@
   border-color: var(--fg);
   box-shadow: 0 0 0 1px var(--fg);
 }
+
+/* deux missions : rendu + révision */
+.mission-item + .mission-item {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.mission-second .mission-title {
+  font-size: 17px;
+}
+.mission-kind {
+  display: inline-block;
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  margin-bottom: 6px;
+}
+.mission-item.done .mission-title {
+  text-decoration: line-through;
+  color: var(--muted);
+}

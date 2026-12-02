@@ -1,5 +1,6 @@
-// Mission du jour : UNE chose à faire, choisie selon le profil, les partiels et rendus proches,
-// les cartes dues et le carnet d'erreurs. Le choix est une fonction pure de l'état.
+// Missions du jour : une mission de révision, choisie selon le profil, les partiels proches,
+// les cartes dues et le carnet d'erreurs ; et, quand un rendu arrive dans les 2 jours, une mission
+// « rendu » en plus. Le choix est une fonction pure de l'état.
 import * as D from './dates.js';
 import { activeSubjects, upcomingExams, visibleProjects, findSubject } from './model.js';
 import { bankFor, dueStats, errorItems } from './docs.js';
@@ -11,14 +12,8 @@ const daysTo = (ms) => Math.ceil((ms - D.startOfDay().getTime()) / D.DAY);
 // Nombre de cartes visé pour une durée donnée (environ 45 s par carte).
 export const cardsFor = (minutes) => Math.max(8, Math.round(minutes * 1.3));
 
-export function missionOfDay(s, { bankLoaded = true } = {}) {
-  const p = profileOf(s);
-  const minutes = p.minutes >= 60 ? 45 : p.minutes;
-  const today = D.dayKey();
-  const subjects = activeSubjects(s).filter((x) => x.kind !== 'perso');
-  const qCount = (sub) => (sub?.courseId ? bankFor({ courseIds: [sub.courseId] }).length : 0);
-
-  // 1. Un rendu dans les 2 jours qui n'est pas fait : priorité absolue.
+// Mission « rendu » : le rendu non fait le plus proche, s'il tombe dans les 2 jours.
+function projectMission(s, minutes, today) {
   const urgent = visibleProjects(s)
     .filter((x) => x.status !== 'done' && x.due && x.due > Date.now() - D.DAY && D.daysBetween(new Date(), new Date(x.due)) <= 2)
     .sort((a, b) => a.due - b.due)[0];
@@ -32,9 +27,31 @@ export function missionOfDay(s, { bankLoaded = true } = {}) {
       minutes: Math.max(minutes, 25),
       cta: 'Ouvrir le projet',
       projectId: urgent.id,
-      reason: 'Un rendu arrive : on le sécurise avant de réviser.',
+      reason: 'Un rendu arrive : on le sécurise.',
     };
   }
+  return null;
+}
+
+// Les missions du jour : [rendu, révision] quand un rendu approche, sinon [révision].
+export function missionsOfDay(s, opts = {}) {
+  const p = profileOf(s);
+  const minutes = p.minutes >= 60 ? 45 : p.minutes;
+  const today = D.dayKey();
+  const project = projectMission(s, minutes, today);
+  const revision = revisionMission(s, opts);
+  return project ? [project, revision] : [revision];
+}
+
+// Compatibilité : la mission principale.
+export const missionOfDay = (s, opts = {}) => missionsOfDay(s, opts)[0];
+
+function revisionMission(s, { bankLoaded = true } = {}) {
+  const p = profileOf(s);
+  const minutes = p.minutes >= 60 ? 45 : p.minutes;
+  const today = D.dayKey();
+  const subjects = activeSubjects(s).filter((x) => x.kind !== 'perso');
+  const qCount = (sub) => (sub?.courseId ? bankFor({ courseIds: [sub.courseId] }).length : 0);
 
   // 2. Un partiel dans la semaine : quiz de la matière, en condition.
   const exams = upcomingExams(s);
@@ -129,7 +146,7 @@ export function missionOfDay(s, { bankLoaded = true } = {}) {
 export function missionProgress(s, m) {
   if (!m) return { done: false, pct: 0 };
   const saved = profileOf(s).missions?.[D.dayKey()];
-  if (saved?.done && saved.id === m.id) return { done: true, pct: 1, manual: true };
+  if (saved?.items?.[m.id]?.done || (saved?.done && saved.id === m.id)) return { done: true, pct: 1, manual: !saved?.items?.[m.id]?.auto };
   const since = D.startOfDay().getTime();
   if (m.target) {
     let ids = null;
