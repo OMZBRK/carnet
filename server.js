@@ -14,7 +14,7 @@ import * as moodle from './lib/moodle.js';
 import * as git from './lib/git.js';
 import { parseICS } from './lib/ics.js';
 import { createLibrary } from './lib/library.js';
-import { createAI } from './lib/ai.js';
+import { createAI, pdfFileText } from './lib/ai.js';
 import { officeToText, OFFICE_EXT } from './lib/office.js';
 import { spawn } from 'node:child_process';
 
@@ -433,6 +433,36 @@ const routes = {
     setTimeout(() => process.exit(0), 300);
     return { ok: true };
   },
+  // Examens blancs au format réel : génération (nouveau sujet, ou reprise d'un vrai sujet) et liste.
+  'POST /api/ai/mockexam': async (req) => {
+    const { courseId, info, docId, mode } = await readBody(req);
+    if (!info?.subject || !Number(info.duration)) throw new HttpError(400, 'Informations sur l’épreuve manquantes.');
+    await library.load();
+    let annale = null;
+    if (docId) {
+      const doc = library.get(String(docId));
+      if (!doc) throw new HttpError(404, 'Sujet introuvable.');
+      const file = await library.ensureFile(doc);
+      const buf = await readFile(file);
+      annale = doc.ext === 'pdf' ? await pdfFileText(file) : OFFICE_EXT.has(doc.ext) ? officeToText(buf, doc.ext) : buf.toString('utf8');
+      if (doc.ext === 'ipynb') {
+        try {
+          const nb = JSON.parse(annale);
+          annale = nb.cells.map((c) => (Array.isArray(c.source) ? c.source.join('') : c.source || '')).join('\n\n');
+        } catch {
+          /* texte brut */
+        }
+      }
+      if (doc.ext === 'html') annale = annale.replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>/gi, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+      if (!annale) throw new HttpError(400, 'Impossible de lire ce sujet.');
+    }
+    try {
+      return await ai.mockExam({ courseId: Number(courseId), info: { ...info, duration: Number(info.duration) }, annale, mode: mode === 'annale' ? 'annale' : 'nouveau' });
+    } catch (err) {
+      throw new HttpError(502, err.message);
+    }
+  },
+  'GET /api/exams': async (req, url) => ({ exams: await ai.exams(url.searchParams.get('courseId') || '') }),
   'POST /api/ai/interview': async (req) => {
     const { question, answer, role, profile, lang } = await readBody(req);
     if (!String(question || '').trim() || String(answer || '').trim().length < 20) throw new HttpError(400, 'Réponse trop courte.');

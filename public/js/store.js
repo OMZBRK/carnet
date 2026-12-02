@@ -32,6 +32,8 @@ const DEFAULTS = () => ({
   curriculum: null,
   // Préparations d'entretien (pitch, questions, réponses, entraînements, checklist).
   interviews: [],
+  // Profil de révision (questionnaire), voir profile.js.
+  profile: null,
 });
 
 export const ui = {
@@ -88,6 +90,7 @@ export function normalize(s) {
     mockExams: Array.isArray(s.mockExams) ? s.mockExams : [],
     videos: s.videos && typeof s.videos === 'object' ? s.videos : {},
     interviews: Array.isArray(s.interviews) ? s.interviews : [],
+    profile: s.profile && typeof s.profile === 'object' ? s.profile : null,
   };
 }
 

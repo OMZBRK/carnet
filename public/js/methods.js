@@ -6,6 +6,7 @@ import { startPomodoro, pomodorosToday, POMO } from './timer.js';
 import { toast } from './ui.js';
 import { on } from './actions.js';
 import * as D from './dates.js';
+import { preferredMethods } from './profile.js';
 
 // pick : ce que la méthode demande de choisir avant de démarrer (matière, document ou rien).
 export const METHODS = [
@@ -142,8 +143,11 @@ export function methodOfDay(s) {
     const st = dueStats(s, bankFor({ courseIds }));
     if (st.due >= 10) return { id: 'spaced', reason: `${st.due} cartes arrivent à échéance aujourd'hui.` };
   }
-  // Sinon, une méthode différente chaque jour pour varier.
-  const rotation = ['blurting', 'interleaving', 'feynman', 'recall', 'pomodoro'];
+  // Sinon, une méthode différente chaque jour pour varier, parmi celles que le profil préfère.
+  const all = ['blurting', 'interleaving', 'feynman', 'recall', 'pomodoro'];
+  const pref = preferredMethods(s);
+  const liked = all.filter((x) => pref.has(x));
+  const rotation = liked.length ? [...liked, 'pomodoro'] : all;
   const id = rotation[Math.floor(Date.now() / D.DAY) % rotation.length];
   const reasons = {
     blurting: 'Choisis un cours vu cette semaine et vide ta mémoire sur une page.',

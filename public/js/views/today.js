@@ -11,6 +11,7 @@ import { nextInterview } from './entretien.js';
 import { methodById, methodOfDay, readyDocs, subjectsWithQuestions } from '../methods.js';
 import { pomodorosToday, timerState, POMO } from '../timer.js';
 import { docSelect } from './methods.js';
+import { missionCard, regularityCard, maybeAskProfile, maybeShowBilan, isBeginner } from './profil.js';
 
 export const title = "Aujourd'hui";
 
@@ -219,6 +220,8 @@ function interviewCard(s) {
 
 export function render() {
   const s = getState();
+  maybeAskProfile(s);
+  maybeShowBilan(s);
   const m = getMeta();
   const now = new Date();
   const h = now.getHours();
@@ -248,7 +251,11 @@ export function render() {
       <div><p class="eyebrow">${D.capitalize(D.F.full.format(now))}</p><h1>${greet}${first ? `, ${first}` : ''}.</h1></div>
     </header>
     ${onboarding(s, m)}
+    ${missionCard(s)}
     ${interviewCard(s)}
+    ${isBeginner(s) && !ui.todayMore
+      ? html`<div class="today-more"><button class="btn btn-ghost btn-sm" data-action="today:more">${icon('chevD', 13)} Voir plus</button><span class="muted">Emploi du temps, rendus, partiels, statistiques</span></div>`
+      : html`${isBeginner(s) ? html`<div class="today-more"><button class="btn btn-ghost btn-sm" data-action="today:more">Voir moins</button></div>` : ''}
     <section class="stats">
       ${next
         ? tile({ label: 'Prochain partiel', value: D.countdown(D.parseDay(next.examDate)), sub: `${next.name} · ${D.F.short.format(D.parseDay(next.examDate))}`, action: 'subject:open', id: next.id })
@@ -275,8 +282,8 @@ export function render() {
     </section>
     <div class="cols">
       <div class="col">${scheduleCard(s)}${planCard(s, plan)}</div>
-      <div class="col">${methodCard(s)}${trainCard(s)}${deadlinesCard(s, deadlines)}${examsCard(s, exams)}</div>
-    </div>
+      <div class="col">${regularityCard(s)}${methodCard(s)}${trainCard(s)}${deadlinesCard(s, deadlines)}${examsCard(s, exams)}</div>
+    </div>`}
   `;
 }
 

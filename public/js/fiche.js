@@ -77,9 +77,78 @@ function checkBlock(d, n, i) {
   </div>`;
 }
 
+// ---------------------------------------------------------------- écouter la fiche (synthèse vocale du navigateur)
+
+const speech = { docId: null, playing: false, paused: false, rate: 1, chunks: [], idx: 0, notion: -1 };
+const RATES = [1, 1.25, 1.5];
+const clean = (t) => String(t || '').replace(/\*\*|__|`/g, '').replace(/\s+/g, ' ').trim();
+
+function frenchVoice() {
+  const voices = window.speechSynthesis?.getVoices() || [];
+  return voices.find((v) => /^fr(-|_)FR/i.test(v.lang) && /natural|online|neural/i.test(v.name)) || voices.find((v) => /^fr/i.test(v.lang)) || null;
+}
+
+function chunksFor(r) {
+  const out = [];
+  if (r.title) out.push({ text: clean(r.title), notion: -1 });
+  if (r.tldr) out.push({ text: clean(r.tldr), notion: -1 });
+  r.notions.forEach((n, i) => {
+    out.push({ text: `${i + 1}. ${clean(n.title)}. ${clean(n.essential)}`, notion: i });
+    if (n.example) out.push({ text: `Exemple : ${clean(n.example)}`, notion: i });
+    if (n.pitfall) out.push({ text: `Attention, piège : ${clean(n.pitfall)}`, notion: i });
+  });
+  return out;
+}
+
+function speakNext() {
+  const synth = window.speechSynthesis;
+  if (!speech.playing || speech.idx >= speech.chunks.length) {
+    stopSpeech();
+    return;
+  }
+  const c = speech.chunks[speech.idx];
+  const u = new SpeechSynthesisUtterance(c.text);
+  // Jeton : une lecture annulée (pause, vitesse) ne doit pas enchaîner sur la suivante.
+  const token = (speech.token = (speech.token || 0) + 1);
+  const v = frenchVoice();
+  if (v) u.voice = v;
+  u.lang = v?.lang || 'fr-FR';
+  u.rate = speech.rate;
+  u.onend = () => {
+    if (token !== speech.token || !speech.playing || speech.paused) return;
+    speech.idx++;
+    speakNext();
+  };
+  if (speech.notion !== c.notion) {
+    speech.notion = c.notion;
+    refresh();
+    if (c.notion >= 0) document.getElementById(`notion-${c.notion}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+  synth.speak(u);
+}
+
+function stopSpeech() {
+  speech.token = (speech.token || 0) + 1;
+  window.speechSynthesis?.cancel();
+  Object.assign(speech, { docId: null, playing: false, paused: false, chunks: [], idx: 0, notion: -1 });
+  refresh();
+}
+
+function listenBar(d) {
+  if (!('speechSynthesis' in window)) return '';
+  const on = speech.docId === d.id && speech.playing;
+  return html`<div class="listen">
+    ${on
+      ? html`<button class="btn btn-secondary btn-sm" data-action="listen:toggle">${icon(speech.paused ? 'play' : 'pause', 11)} ${speech.paused ? 'Reprendre' : 'Pause'}</button>
+        <button class="btn btn-ghost btn-sm" data-action="listen:stop">${icon('x', 12)} Arrêter</button>`
+      : html`<button class="btn btn-secondary btn-sm" data-action="listen:start" data-doc="${d.id}">${icon('play', 11)} Écouter la fiche</button>`}
+    <span class="seg seg-sm">${RATES.map((x) => html`<button class="${x === speech.rate ? 'on' : ''}" data-action="listen:rate" data-value="${x}">${String(x).replace('.', ',')}×</button>`)}</span>
+  </div>`;
+}
+
 function notionCard(s, d, n, i) {
   const st = notionState(s, d.id, i);
-  return html`<article class="notion" id="notion-${i}">
+  return html`<article class="notion ${speech.docId === d.id && speech.notion === i ? 'speaking' : ''}" id="notion-${i}">
     <header class="notion-head">
       <span class="notion-n">${String(i + 1).padStart(2, '0')}</span>
       <h3>${n.title}</h3>
@@ -162,6 +231,7 @@ export function renderFiche(d, r) {
         <span class="muted">${ok}/${r.notions.length} notions comprises${ko ? ` · ${ko} à revoir` : ''}</span>
         <a class="btn btn-secondary btn-sm" href="#/train/doc:${d.id}:check">${icon('play', 10)} Tester tout</a>
       </div>
+      ${listenBar(d)}
       <nav class="fiche-toc">${r.notions.map((n, i) => html`<button class="reset" data-action="fiche:goto" data-i="${i}">${notionDot(states[i])}${n.title}</button>`)}</nav>
     </div>
     ${r.notions.map((n, i) => notionCard(s, d, n, i))}
@@ -170,7 +240,41 @@ export function renderFiche(d, r) {
     <p class="faint fiche-foot">Fiche générée par Claude ${r.at ? `le ${D.F.short.format(new Date(r.upgradedAt || r.at))}` : ''} à partir du cours. Vérifie toujours avec le support.</p>`;
 }
 
+// Quitter la fiche arrête la lecture.
+window.addEventListener('hashchange', () => speech.playing && !location.hash.includes(speech.docId || '#') && stopSpeech());
+
 on({
+  'listen:start': (el) => {
+    const r = ui.results[el.dataset.doc]?.data;
+    if (!r?.notions?.length) return;
+    window.speechSynthesis.cancel();
+    Object.assign(speech, { docId: el.dataset.doc, playing: true, paused: false, chunks: chunksFor(r), idx: 0, notion: -2 });
+    // Les voix se chargent parfois après coup.
+    if (!window.speechSynthesis.getVoices().length) window.speechSynthesis.onvoiceschanged = () => (window.speechSynthesis.onvoiceschanged = null);
+    speakNext();
+  },
+  'listen:toggle': () => {
+    const synth = window.speechSynthesis;
+    if (speech.paused) {
+      speech.paused = false;
+      // Reprise depuis le morceau en cours (plus fiable que resume() selon les navigateurs).
+      synth.cancel();
+      speakNext();
+    } else {
+      speech.paused = true;
+      speech.token++;
+      synth.cancel();
+      refresh();
+    }
+  },
+  'listen:stop': () => stopSpeech(),
+  'listen:rate': (el) => {
+    speech.rate = Number(el.dataset.value);
+    if (speech.playing && !speech.paused) {
+      window.speechSynthesis.cancel();
+      speakNext();
+    } else refresh();
+  },
   'fiche:check': (el) => {
     const key = notionKey(el.dataset.doc, el.dataset.i);
     checkUi[key] = checkUi[key]?.open && checkUi[key].chosen == null ? { open: false } : { open: true, chosen: null };

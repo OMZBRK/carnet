@@ -1,5 +1,6 @@
 // Documents de cours, cartes de révision et répétition espacée.
 import { ui } from './store.js';
+import { newCardsLimit } from './profile.js';
 import { subjectForCourse, newChapter, setChapterState, findSubject } from './model.js';
 import { dayKey } from './dates.js';
 import { schedule } from './fsrs.js';
@@ -94,7 +95,7 @@ export function dueStats(s, items) {
 }
 
 // Construit une séance : d'abord les cartes à revoir, puis des nouvelles, dans l'ordre du cours.
-export function buildSession(s, items, { limit = 20, newLimit = 12, all = false, keepOrder = false } = {}) {
+export function buildSession(s, items, { limit = 20, newLimit = newCardsLimit(s), all = false, keepOrder = false } = {}) {
   if (keepOrder) return items.slice(0, limit).map((i) => i.id);
   const today = dayKey();
   const due = [];

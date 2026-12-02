@@ -1,0 +1,368 @@
+/* ---------------------------------------------------------------- page Examens */
+.exm-strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+  margin-bottom: 20px;
+}
+.exm-dot {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  min-width: 120px;
+  text-align: left;
+}
+.exm-dot:hover {
+  border-color: var(--fg);
+}
+.exm-dot strong {
+  font-size: 15px;
+}
+.exm-dot span {
+  font-size: 12px;
+  color: var(--muted);
+  max-width: 150px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.exm-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  gap: 12px;
+}
+.exm {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  scroll-margin-top: 16px;
+}
+.exm-soon {
+  border-color: var(--fg);
+}
+.exm-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: flex-start;
+}
+.exm-head h3 {
+  font-size: 15.5px;
+  margin: 0 0 3px;
+}
+.exm-head p {
+  font-size: 12.5px;
+  margin: 0;
+}
+.exm-count {
+  flex: none;
+  font-weight: 700;
+  font-size: 15px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--fg);
+  color: var(--bg);
+}
+.exm-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.exm-rules summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+}
+.exm-rules ul,
+.exm-before ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.exm-rules .faint {
+  font-size: 11.5px;
+  margin: 6px 0 0;
+}
+.exm-before {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+.exm-before ul {
+  margin: 0;
+}
+.exm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.exm-sub {
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-top: 6px;
+}
+.exm-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.exm-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-wrap: wrap;
+}
+
+/* ---------------------------------------------------------------- épreuve */
+.ep {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 18px 24px 60px;
+}
+.ep-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+  padding: 8px 0;
+  z-index: 2;
+}
+.ep-title {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.ep-title span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.ep-clock {
+  font-size: 22px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  padding: 2px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+}
+.ep-clock.warn {
+  background: var(--fg);
+  color: var(--bg);
+}
+.ep-start {
+  padding: 24px;
+}
+.ep-start h2 {
+  margin: 0 0 6px;
+}
+.ep-rules {
+  font-size: 13.5px;
+  line-height: 1.6;
+  padding-left: 18px;
+}
+.ep-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.ep-num {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  border: 1px solid var(--line-strong);
+  background: var(--bg);
+  color: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ep-num.done {
+  background: var(--soft, rgba(127, 127, 127, 0.12));
+}
+.ep-num.on {
+  border-color: var(--fg);
+  box-shadow: inset 0 0 0 1.5px var(--fg);
+}
+.ep-num.flag {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+}
+.ep-num:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.ep-qcard {
+  padding: 20px;
+  margin-bottom: 14px;
+}
+.ep-qnum {
+  font-size: 11.5px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 10px;
+}
+.ep-q-text {
+  font-size: 15px;
+  line-height: 1.6;
+  margin-bottom: 14px;
+}
+.ep-q-text p {
+  margin: 0 0 8px;
+}
+.choice.picked {
+  border-color: var(--fg);
+  box-shadow: inset 0 0 0 1.5px var(--fg);
+}
+.ep-hint {
+  font-size: 12px;
+  margin: 8px 0 0;
+}
+.ep-kprime {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.ep-kprime th {
+  font-size: 11.5px;
+  color: var(--muted);
+  font-weight: 600;
+  text-align: center;
+  padding: 4px;
+  width: 60px;
+}
+.ep-kprime td {
+  padding: 8px 4px;
+  border-top: 1px solid var(--line);
+}
+.ep-kprime td:not(:first-child) {
+  text-align: center;
+}
+.ep-tf {
+  width: 34px;
+  height: 30px;
+  border-radius: 7px;
+  border: 1px solid var(--line-strong);
+  background: var(--bg);
+  color: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+.ep-tf.picked {
+  background: var(--fg);
+  color: var(--bg);
+  border-color: var(--fg);
+}
+.ep-short {
+  width: 100%;
+  max-width: 420px;
+  font-family: var(--mono, ui-monospace, monospace);
+}
+.ep-drops {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ep-drops label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+.ep-open {
+  min-height: 180px;
+}
+.ep-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 18px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.ep-score {
+  padding: 24px;
+  text-align: center;
+  margin-bottom: 20px;
+}
+.ep-score .actions-row {
+  justify-content: center;
+}
+.ep-topics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+  margin: 10px 0;
+}
+.ep-sec h3 {
+  font-size: 14px;
+  margin: 18px 0 10px;
+}
+.ep-corr {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--line-strong);
+}
+.ep-corr.ok {
+  border-color: var(--fg);
+}
+.ep-corr.ko {
+  border-style: dashed;
+}
+.ep-corr-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  margin-bottom: 6px;
+}
+.ep-answer {
+  display: flex;
+  gap: 10px;
+  font-size: 13.5px;
+  margin: 6px 0;
+  white-space: pre-line;
+}
+.ep-why {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 6px 0 0;
+  line-height: 1.5;
+}
+.ep-topic {
+  font-size: 11.5px;
+  margin: 6px 0 0;
+}
+.ep-model {
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+.ep-self {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-top: 10px;
+  font-size: 13px;
+}

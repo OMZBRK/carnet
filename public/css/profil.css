@@ -1,0 +1,279 @@
+/* ---------------------------------------------------------------- questionnaire du profil */
+.pf-progress {
+  display: flex;
+  gap: 4px;
+  padding: 0 22px;
+}
+.pf-progress i {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+}
+.pf-progress i.on {
+  background: var(--fg);
+}
+.pf-body h2 {
+  font-size: 20px;
+  letter-spacing: -0.01em;
+  margin: 6px 0 6px;
+}
+.pf-body h3 {
+  font-size: 13px;
+  margin: 22px 0 10px;
+}
+.pf-lead {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.55;
+  margin: 0 0 16px;
+}
+.pf-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.pf-grid-4 {
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+}
+.pf-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pf-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  text-align: left;
+  transition: border-color 0.12s, background 0.12s;
+}
+.pf-choice:hover {
+  border-color: var(--fg);
+}
+.pf-choice.on {
+  border-color: var(--fg);
+  background: var(--soft, rgba(127, 127, 127, 0.08));
+  box-shadow: inset 0 0 0 1px var(--fg);
+}
+.pf-choice strong {
+  display: block;
+  font-size: 14px;
+}
+.pf-choice small {
+  display: block;
+  color: var(--muted);
+  font-size: 12.5px;
+  margin-top: 2px;
+  line-height: 1.4;
+}
+.pf-check {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  border-radius: 50%;
+  border: 1.5px solid var(--line-strong);
+  display: grid;
+  place-items: center;
+}
+.pf-choice.on .pf-check {
+  background: var(--fg);
+  border-color: var(--fg);
+  color: var(--bg);
+}
+.pf-label {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  margin: 16px 0 6px;
+}
+.pf-recap {
+  margin-top: 20px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--soft, rgba(127, 127, 127, 0.08));
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+.pf .drawer-foot {
+  justify-content: space-between;
+}
+.pf-settings p {
+  margin: 0 0 8px;
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+/* ---------------------------------------------------------------- mission du jour */
+.mission {
+  padding: 20px 22px;
+  margin-bottom: 18px;
+  border: 1.5px solid var(--fg);
+}
+.mission.done {
+  border-color: var(--line-strong);
+}
+.mission-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.mission-top .eyebrow {
+  margin: 0;
+}
+.mission-streak {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--fg);
+  color: var(--bg);
+}
+.mission-title {
+  font-size: 24px;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  margin: 10px 0 6px;
+}
+.mission.done .mission-title {
+  color: var(--muted);
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+}
+.mission-detail {
+  margin: 0 0 14px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.mission-detail strong {
+  color: var(--fg);
+}
+.mission-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--line);
+  overflow: hidden;
+  margin-bottom: 14px;
+}
+.mission-bar span {
+  display: block;
+  height: 100%;
+  background: var(--fg);
+  transition: width 0.3s;
+}
+.mission-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.mission-why {
+  font-size: 12.5px;
+  flex: 1;
+  min-width: 200px;
+}
+.mission-ok {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.mission-profile {
+  margin-top: 12px;
+  font-size: 12.5px;
+}
+.today-more {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0 18px;
+  font-size: 12.5px;
+}
+
+/* ---------------------------------------------------------------- régularité */
+.regularity .card-head {
+  align-items: flex-start;
+}
+.heat {
+  display: flex;
+  gap: 3px;
+  margin: 6px 0 10px;
+  overflow-x: auto;
+}
+.heat-col {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.heat i,
+.heat-legend i {
+  display: block;
+  width: 13px;
+  height: 13px;
+  border-radius: 3px;
+}
+.hl-1 {
+  background: transparent;
+  border: 1px dashed var(--line);
+}
+.hl0 {
+  background: var(--line);
+}
+.hl1 {
+  background: color-mix(in srgb, var(--fg) 25%, transparent);
+}
+.hl2 {
+  background: color-mix(in srgb, var(--fg) 45%, transparent);
+}
+.hl3 {
+  background: color-mix(in srgb, var(--fg) 70%, transparent);
+}
+.hl4 {
+  background: var(--fg);
+}
+.heat-legend {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  color: var(--muted);
+  flex-wrap: wrap;
+}
+.heat-legend .muted {
+  margin-left: auto;
+}
+
+/* ---------------------------------------------------------------- bilan de la semaine */
+.week-msg {
+  font-size: 15px;
+  line-height: 1.55;
+  margin: 0 0 16px;
+}
+.week-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13.5px;
+  line-height: 1.7;
+}
+
+/* ---------------------------------------------------------------- écouter la fiche */
+.listen {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.listen .seg {
+  margin-left: auto;
+}
+.notion.speaking {
+  border-color: var(--fg);
+  box-shadow: 0 0 0 1px var(--fg);
+}

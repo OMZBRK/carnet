@@ -9,6 +9,7 @@ import { armedButton, confirmArmed } from './shared.js';
 import { libraryStatus } from './cours.js';
 import * as D from '../dates.js';
 import { gitSettings } from './git.js';
+import { profileSettings } from './profil.js';
 
 export const title = 'Réglages';
 
@@ -175,6 +176,7 @@ export function render() {
   return html`
     <header class="page-head"><div><p class="eyebrow">Connexions et préférences</p><h1>Réglages</h1></div></header>
     ${section('Moodle', 'Cours, fichiers, devoirs et dates de rendu de learning.esiea.fr.', m.moodle.connected ? moodleConnected(s, m) : moodleConnect(m))}
+    ${section('Profil de révision', 'Ton temps, ton niveau, ce que tu aimes : Carnet adapte la mission du jour, les séances et le menu.', profileSettings(s))}
     ${section('GitLab et GitHub', 'Tes dépôts reliés à tes projets : derniers commits, pipelines, et ce qui n’est pas encore fusionné avant un rendu.', gitSettings())}
     ${section('Emploi du temps', 'Tes cours et examens depuis SAND (PRONOTE), mis à jour automatiquement.', calendarBody(s))}
     ${section('Cours et fiches', 'Tous tes documents Moodle gardés sur ce PC, et lus par Claude pour préparer fiches et quiz.', libraryBody(s))}

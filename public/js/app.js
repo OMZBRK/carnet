@@ -21,6 +21,9 @@ import * as settings from './views/settings.js';
 import * as methods from './views/methods.js';
 import * as matiere from './views/matiere.js';
 import * as entretien from './views/entretien.js';
+import * as examens from './views/examens.js';
+import * as epreuve from './views/epreuve.js';
+import { hiddenPages } from './profile.js';
 import * as D from './dates.js';
 
 const VIEWS = [
@@ -29,6 +32,7 @@ const VIEWS = [
   { id: 'cours', label: 'Cours', icon: 'files', mod: cours },
   { id: 'projects', label: 'Projets', icon: 'layers', mod: projects },
   { id: 'revisions', label: 'Révisions', icon: 'book', mod: revisions },
+  { id: 'examens', label: 'Examens', icon: 'exam', mod: examens },
   { id: 'methodes', label: 'Méthodes', icon: 'clock', mod: methods },
   { id: 'notes', label: 'Notes', icon: 'target', mod: notes },
   { id: 'perso', label: 'Perso', icon: 'sparkle', mod: perso },
@@ -41,6 +45,7 @@ const HIDDEN = [
   { id: 'exam', navAs: 'revisions', mod: exam },
   { id: 'matiere', navAs: 'revisions', mod: matiere },
   { id: 'entretien', navAs: 'perso', mod: entretien },
+  { id: 'epreuve', navAs: 'examens', mod: epreuve },
 ];
 const ALL_VIEWS = [...VIEWS, ...HIDDEN];
 
@@ -93,6 +98,9 @@ window.addEventListener('resize', syncDocFrame);
 
 // ---------------------------------------------------------------- rendu
 
+// Menu : les pages masquées par le profil n'apparaissent plus (Aujourd'hui et Réglages restent).
+const visibleViews = (s) => VIEWS.filter((v) => !hiddenPages(s).includes(v.id));
+
 function renderSidebar() {
   const s = getState();
   const m = getMeta();
@@ -103,7 +111,7 @@ function renderSidebar() {
   return html`
     <div class="brand"><span class="brand-mark">${logo()}</span><span>Carnet</span></div>
     <nav class="nav">
-      ${VIEWS.map(
+      ${visibleViews(s).map(
         (v, i) => html`<a class="nav-item ${ui.route.view === v.id || HIDDEN.find((h) => h.id === ui.route.view)?.navAs === v.id ? 'active' : ''}" href="#/${v.id}">
           ${icon(v.icon)}<span>${v.label}</span>
           ${v.id === 'projects' && overdue ? html`<span class="nav-badge" title="${overdue} en retard">${overdue}</span>` : ''}
@@ -231,7 +239,8 @@ document.addEventListener('keydown', (ev) => {
   }
   const n = Number(ev.key);
   if (n >= 1 && n <= VIEWS.length) {
-    location.hash = `#/${VIEWS[n - 1].id}`;
+    const list = visibleViews(store.getState());
+    if (list[n - 1]) location.hash = `#/${list[n - 1].id}`;
     return;
   }
   if (ev.key === 'n' || ev.key === 'N') {
