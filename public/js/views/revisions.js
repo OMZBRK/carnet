@@ -20,7 +20,7 @@ import { registerLayer, openLayer, closeLayer } from '../layer.js';
 import { loadContents } from '../sync.js';
 import { api } from '../api.js';
 import { planItemRow, syncButton, armedButton, confirmArmed } from './shared.js';
-import { linkExam } from './agenda.js';
+import { linkExam, eventInfo } from './agenda.js';
 import * as D from '../dates.js';
 
 export const title = 'Révisions';
@@ -125,8 +125,11 @@ function examSuggestions(s) {
   return html`<section class="card" style="margin-bottom:20px">
     <div class="card-head"><div><h2>Examens repérés dans ton emploi du temps</h2><p class="sub">Associe-les à une matière pour planifier tes révisions.</p></div></div>
     ${list.slice(0, 8).map((e) => {
+      // Même correspondance que l'agenda (ligne « Matière » de SAND, comparée au début du nom) ;
+      // sinon, la matière qui partage le plus de mots avec le titre.
       const words = e.title.toLowerCase();
-      const guess = subjects.find((x) => x.name.toLowerCase().split(/[\s\-_:]+/).some((w) => w.length > 3 && words.includes(w)));
+      const score = (x) => x.name.toLowerCase().split(/[\s\-_:']+/).filter((w) => w.length > 3 && words.includes(w)).length;
+      const guess = eventInfo(s, e).sub || subjects.slice().sort((a, b) => score(b) - score(a)).find((x) => score(x) > 0);
       const when = e.allDay ? D.F.full.format(D.parseDay(e.start)) : `${D.F.full.format(new Date(e.start))} · ${D.time(e.start)}`;
       return html`<div class="suggest-row">
         <div class="suggest-main"><strong>${e.title}</strong><span>${D.capitalize(when)}${e.location ? ` · ${e.location}` : ''}</span></div>

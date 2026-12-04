@@ -34,6 +34,8 @@ const DEFAULTS = () => ({
   interviews: [],
   // Profil de révision (questionnaire), voir profile.js.
   profile: null,
+  // Candidatures de stage (null = jamais pré-remplies), voir views/carriere.js.
+  applications: null,
 });
 
 export const ui = {
@@ -91,6 +93,7 @@ export function normalize(s) {
     videos: s.videos && typeof s.videos === 'object' ? s.videos : {},
     interviews: Array.isArray(s.interviews) ? s.interviews : [],
     profile: s.profile && typeof s.profile === 'object' ? s.profile : null,
+    applications: Array.isArray(s.applications) ? s.applications : null,
   };
 }
 
@@ -149,6 +152,21 @@ function emit() {
   for (const fn of listeners) fn();
 }
 export const refresh = emit;
+
+// Rafraîchissement venu de l'arrière-plan (lecture des cours, synchro) : jamais pendant que tu écris.
+// Il attend que tu quittes le champ, pour ne pas te faire perdre le curseur ni ce que tu tapes.
+let softPending = false;
+export function refreshSoft() {
+  const a = document.activeElement;
+  const typing = a && a !== document.body && a.matches?.('input:not([type=checkbox]):not([type=radio]), textarea, select, [contenteditable="true"]');
+  if (!typing) return emit();
+  if (softPending) return;
+  softPending = true;
+  a.addEventListener('blur', () => {
+    softPending = false;
+    setTimeout(emit, 0);
+  }, { once: true });
+}
 
 export function update(mutator, { silent = false } = {}) {
   mutator(state);

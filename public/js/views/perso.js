@@ -1,12 +1,14 @@
-// Page « Perso » : formations suivies en dehors des cours (MOOC, certifications) et projets personnels.
+// Page « Carrière » (route perso) : candidatures de stage, entretiens, compétences et certifications,
+// projets vitrine. Les formations hors cours (MOOC, certifications) y sont présentées comme des atouts de CV.
 import { html, icon, progressBar, emptyState, toast } from '../ui.js';
 import { getState, update, uid } from '../store.js';
 import { subjectProgress, focusMinutes, newSubject, newChapter, newProject, projectProgress, STATUS_GLYPH, PROJECT_STATUS } from '../model.js';
 import { on } from '../actions.js';
 import { registerLayer, openLayer, closeLayer } from '../layer.js';
 import * as D from '../dates.js';
+import { seedApplications, careerSummary, applicationsSection, interviewsSection, showcaseSection } from './carriere.js';
 
-export const title = 'Perso';
+export const title = 'Carrière';
 
 // Repéré dans les mails : module PLU4001, partenariat ESIEA × Google Cloud.
 const GOOGLE_CLOUD = {
@@ -48,6 +50,14 @@ export function formationStats(s, sub) {
   return { hours, doneH: doneMin / 60, pr, deadline, daysLeft, remaining, perWeek };
 }
 
+// Comment présenter la formation sur un CV, selon l'avancement.
+function cvLine(sub, st) {
+  const cert = /google cloud/i.test(sub.name) ? 'Google Cloud — préparation Associate Cloud Engineer' : sub.name;
+  const where = sub.provider ? ` (${sub.provider.replace(/\s*·.*$/, '')})` : '';
+  if (st.pr.total && st.pr.mastered === st.pr.total) return `« ${cert}${where} — terminé ». Ajoute la certification dès qu'elle est obtenue.`;
+  return `« ${cert}${where} — en cours${st.deadline ? `, fin ${D.F.short.format(st.deadline)} ${st.deadline.getFullYear()}` : ''} » : à mettre dès maintenant, dans Formation ou Compétences.`;
+}
+
 function formationCard(s, sub) {
   const st = formationStats(s, sub);
   const pct = st.hours ? Math.min(1, st.doneH / st.hours) : st.pr.pct;
@@ -63,6 +73,7 @@ function formationCard(s, sub) {
       ${progressBar(pct)}
       ${st.perWeek != null ? html`<p class="muted">Rythme conseillé : <strong>${st.perWeek < 1 ? `${Math.round(st.perWeek * 60)} min` : `${st.perWeek.toFixed(1).replace('.', ',')} h`}</strong> par semaine pour finir à temps.</p>` : ''}
       ${next ? html`<p class="muted">Prochain module : <strong>${next.title}</strong></p>` : ''}
+      <p class="car-cv"><span class="ntag">Sur ton CV</span><span>${cvLine(sub, st)}</span></p>
       ${deliverable ? html`<p class="muted">Livrable Moodle : <a class="link-btn" href="#/projects" data-action="project:open" data-id="${deliverable.id}">${deliverable.title}</a> · ${D.dueLabel(deliverable.due)}</p>` : ''}
     </div>
     <div class="actions-row">
@@ -90,24 +101,25 @@ function projectCard(s, p) {
 
 export function render() {
   const s = getState();
+  seedApplications(s);
   const forms = formations(s);
-  const projects = personalProjects(s);
   const hasGoogle = forms.some((f) => /google cloud/i.test(f.name));
-  const hasCarnet = projects.some((p) => /^carnet$/i.test(p.title));
-  const weekMin = forms.reduce((n, f) => n + focusMinutes(s, { subjectId: f.id, since: D.startOfWeek().getTime() }), 0);
 
   return html`
     <header class="page-head">
-      <div><p class="eyebrow">Formations et projets personnels${weekMin ? ` · ${D.minutesLabel(weekMin)} cette semaine` : ''}</p><h1>Perso</h1></div>
+      <div><p class="eyebrow">Stage de 4A · candidatures, entretiens, atouts</p><h1>Carrière</h1>${careerSummary(s)}</div>
       <div class="head-actions">
-        <button class="btn btn-secondary btn-sm" data-action="perso:new-formation">${icon('plus', 13)} Formation</button>
-        <button class="btn btn-secondary btn-sm" data-action="perso:new-project">${icon('plus', 13)} Projet perso</button>
-        <a class="btn btn-primary btn-sm" href="#/entretien">${icon('target', 13)} Entretiens</a>
+        <button class="btn btn-primary btn-sm" data-action="car:new">${icon('plus', 13)} Candidature</button>
       </div>
     </header>
 
+    ${applicationsSection(s)}
+    ${interviewsSection(s)}
+
     <section class="group">
-      <h3 class="group-title">Formations<span>${forms.length}</span></h3>
+      <div class="group-title car-title"><span>Compétences et certifications<span>${forms.length}</span></span>
+        <button class="btn btn-secondary btn-sm" data-action="perso:new-formation">${icon('plus', 13)} Formation</button></div>
+      <p class="muted car-help">Ce que tu apprends en plus des cours : c'est un atout à mettre en avant dans tes candidatures.</p>
       ${!hasGoogle
         ? html`<div class="notice">${icon('sparkle')}<div><strong>Repéré dans tes mails : Google Cloud Engineering Certificate</strong> (module PLU4001, environ 70 h, accès jusqu'au 7 mars 2027).</div>
             <button class="btn btn-primary btn-sm" data-action="perso:add-google" style="margin-left:auto">Ajouter</button></div>`
@@ -115,14 +127,7 @@ export function render() {
       ${forms.length ? html`<div class="perso-grid">${forms.map((f) => formationCard(s, f))}</div>` : hasGoogle ? '' : emptyState({ text: 'Ajoute une formation (MOOC, certification, cours en ligne) pour suivre tes heures et ton rythme.' })}
     </section>
 
-    <section class="group">
-      <h3 class="group-title">Projets perso<span>${projects.length}</span></h3>
-      ${!hasCarnet
-        ? html`<div class="notice">${icon('layers')}<div><strong>Carnet</strong> est lui-même un projet de portfolio. Suis-le ici avec ses prochaines étapes.</div>
-            <button class="btn btn-secondary btn-sm" data-action="perso:add-carnet" style="margin-left:auto">Ajouter</button></div>`
-        : ''}
-      ${projects.length ? html`<div class="perso-grid">${projects.map((p) => projectCard(s, p))}</div>` : emptyState({ text: 'Tes projets personnels (side projects, hackathons, portfolio) apparaîtront ici.' })}
-    </section>`;
+    ${showcaseSection(s, projectCard)}`;
 }
 
 registerLayer('formation-new', () => html`<div class="drawer">

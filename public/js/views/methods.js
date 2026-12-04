@@ -1,31 +1,38 @@
-// Page « Méthodes » : les méthodes de révision efficaces, chacune lançable en un clic,
-// et le mode « feuille blanche » (écrire de mémoire puis comparer avec la fiche).
-import { html, icon, emptyState, toast } from '../ui.js';
+// Page « Méthodes » : « qu'est-ce que je fais maintenant ? ». On choisit sa situation, Carnet donne
+// une recette en quelques étapes lançables ; puis pourquoi ces méthodes, et le catalogue complet.
+// Contient aussi le mode « feuille blanche » (écrire de mémoire puis comparer avec la fiche).
+import { html, raw, icon, toast } from '../ui.js';
 import { getState, ui, update, refresh, uid } from '../store.js';
 import { activeSubjects, subjectForCourse } from '../model.js';
 import { on } from '../actions.js';
 import { docById, docTitle } from '../docs.js';
 import { loadResult } from '../sync.js';
-import { METHODS, methodById, methodBadge, methodOfDay, readyDocs, subjectsWithQuestions, launch } from '../methods.js';
+import {
+  METHODS, GROUPS, SITUATIONS, SCIENCE, LOW_VALUE, situationById, situationOfDay, stepMinutes, nextExam,
+  methodBadge, readyDocs, subjectsWithQuestions, launch,
+} from '../methods.js';
 import { pomodorosToday, timerState } from '../timer.js';
 
 export const title = 'Méthodes';
 
 // ---------------------------------------------------------------- sélecteurs
 
-function subjectSelect(s, { needQuestions = false, selected = '' } = {}) {
-  const list = needQuestions ? subjectsWithQuestions(s) : activeSubjects(s);
-  return html`<select class="select input-sm" name="subject" aria-label="Matière">
-    ${needQuestions ? '' : html`<option value="">Toutes les matières / libre</option>`}
+function subjectSelect(s, { needQuestions = false, selected = '', free = false, live = false } = {}) {
+  const list = needQuestions ? subjectsWithQuestions(s) : activeSubjects(s).filter((x) => x.kind !== 'perso');
+  return html`<select class="select input-sm" name="subject" aria-label="Matière" ${live ? raw('data-change="method:pick"') : ''}>
+    ${free ? html`<option value="">Toutes les matières</option>` : ''}
     ${list.map((x) => html`<option value="${x.id}" ${x.id === selected ? 'selected' : ''}>${x.name}</option>`)}
   </select>`;
 }
 
-// Documents avec fiche, groupés par matière ; le dernier ouvert est présélectionné.
-export function docSelect(s, selected = '') {
+// Documents avec fiche, groupés par matière ; le dernier ouvert (ou celui de la matière proposée) est présélectionné.
+export function docSelect(s, selected = '', subjectId = '') {
   const docs = readyDocs(s);
   if (!docs.length) return html`<p class="faint method-none">Aucune fiche prête pour l'instant.</p>`;
-  const last = selected || [...docs].sort((a, b) => (s.docs[b.id]?.opened || 0) - (s.docs[a.id]?.opened || 0))[0]?.id;
+  const sub = subjectId && activeSubjects(s).find((x) => x.id === subjectId);
+  const pool = sub ? docs.filter((d) => d.courseId === sub.courseId) : [];
+  const recent = (list) => [...list].sort((a, b) => (s.docs[b.id]?.opened || 0) - (s.docs[a.id]?.opened || 0))[0]?.id;
+  const last = selected || recent(pool) || recent(docs);
   const bySubject = new Map();
   for (const d of docs) {
     const name = subjectForCourse(s, d.courseId)?.name || s.courses[d.courseId]?.name || 'Autre';
@@ -39,42 +46,108 @@ export function docSelect(s, selected = '') {
   </select>`;
 }
 
-function picker(s, m, opts = {}) {
-  if (m.pick === 'subject') return subjectSelect(s, { needQuestions: m.id === 'mock' || m.id === 'recall', selected: opts.subjectId });
-  if (m.pick === 'doc') return docSelect(s);
+function picker(s, kind, { subjectId = '', needQuestions = false, free = false, live = false } = {}) {
+  if (kind === 'subject') return subjectSelect(s, { selected: subjectId, needQuestions, free, live });
+  if (kind === 'doc') return docSelect(s, '', subjectId);
   return '';
 }
 
-function disabled(s, m) {
-  if (m.pick === 'doc') return !readyDocs(s).length;
-  if (m.id === 'mock') return ui.bank.loaded && !subjectsWithQuestions(s).length;
-  return false;
+const fmtMin = (m) => (m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${String(m % 60).padStart(2, '0')}` : ''}` : `${m} min`);
+
+// ---------------------------------------------------------------- situations et recettes
+
+function recipe(s, sit, { subjectId = '', featured = false } = {}) {
+  // La matière choisie dans cette recette (les durées en dépendent : examen blanc = durée réelle).
+  subjectId = ui.methodPick?.[sit.id] || subjectId;
+  const total = sit.steps.reduce((n, st) => n + stepMinutes(s, st, subjectId), 0);
+  return html`<div class="sit-recipe" data-method-box="${sit.id}">
+    ${sit.pick !== 'none'
+      ? html`<div class="sit-pick"><span class="muted">${sit.pick === 'doc' ? 'Cours' : 'Matière'}</span>${picker(s, sit.pick, { subjectId, live: true })}</div>`
+      : ''}
+    <ol class="sit-steps">${sit.steps.map(
+      (st, i) => html`<li>
+        <span class="sit-n">${i + 1}</span>
+        <div class="sit-step-main"><strong>${st.label}</strong><span class="muted">${st.detail}</span></div>
+        <span class="sit-min">${fmtMin(stepMinutes(s, st, subjectId))}</span>
+        ${st.act ? html`<button class="btn ${featured && i === 0 ? 'btn-primary' : 'btn-secondary'} btn-sm" data-action="method:step" data-act="${st.act}">${icon('play', 10)} Lancer</button>` : ''}
+      </li>`,
+    )}</ol>
+    <p class="faint sit-total">Environ ${fmtMin(total)} en tout. Fais les étapes dans l'ordre ; tu peux t'arrêter après n'importe laquelle.</p>
+  </div>`;
 }
 
-// ---------------------------------------------------------------- cartes
+function today(s) {
+  const day = situationOfDay(s);
+  const sit = situationById(day.id);
+  return html`<section class="card sit-today">
+    <p class="eyebrow">Pour toi aujourd'hui</p>
+    <h2>${sit.title}</h2>
+    <p class="sit-reason">${day.reason}</p>
+    ${recipe(s, sit, { subjectId: day.subjectId, featured: true })}
+  </section>`;
+}
 
-export function methodCard(s, m, { featured = false, reason = '', subjectId = '' } = {}) {
+function situations(s) {
+  const open = ui.methodSit;
+  const ex = nextExam(s);
+  return html`<section class="group">
+    <h3 class="group-title">Ou choisis ta situation<span>${SITUATIONS.length}</span></h3>
+    <div class="sit-grid">${SITUATIONS.map(
+      (sit) => html`<button class="reset sit-card ${open === sit.id ? 'on' : ''}" data-action="method:situation" data-id="${sit.id}">
+        <strong>${sit.title}</strong><span>${sit.hint}</span>
+      </button>`,
+    )}</div>
+    ${open ? html`<div class="card sit-open" id="sit-${open}"><div class="sit-open-head"><h3>${situationById(open).title}</h3>
+      <button class="icon-btn" data-action="method:situation" data-id="${open}" aria-label="Fermer">${icon('x', 14)}</button></div>
+      ${recipe(s, situationById(open), { subjectId: ex?.sub.id || '' })}</div>` : ''}
+  </section>`;
+}
+
+// ---------------------------------------------------------------- pourquoi, et catalogue
+
+function science() {
+  return html`<section class="group">
+    <h3 class="group-title">Pourquoi ces méthodes ?</h3>
+    <div class="card sci">
+      <p class="sci-intro">Il existe beaucoup de méthodes. Celles de Carnet sont celles que la recherche en sciences cognitives trouve les plus efficaces pour retenir et comprendre.</p>
+      <ul class="sci-list">${SCIENCE.map((x) => html`<li><strong>${x.name}</strong><span>${x.text}</span><small>${x.src}</small></li>`)}</ul>
+      <p class="sci-low"><span class="ntag">Peu efficace</span><span>${LOW_VALUE.text} <small class="faint">${LOW_VALUE.src}</small></span></p>
+    </div>
+  </section>`;
+}
+
+function methodItem(s, m) {
   const badge = methodBadge(s, m.id);
-  return html`<article class="method ${featured ? 'method-featured' : ''}" data-method-box="${m.id}">
-    <div class="method-head">
-      <span class="method-icon">${icon(m.icon, 16)}</span>
-      <h3>${m.name}</h3>
-      ${badge ? html`<span class="method-badge">${badge}</span>` : ''}
+  const ex = nextExam(s);
+  const blocked = (m.pick === 'doc' && !readyDocs(s).length) || (m.id === 'mock' && ui.bank.loaded && !subjectsWithQuestions(s).length && !Object.keys(s.examInfo || {}).length);
+  return html`<details class="mcat" data-method-box="${m.id}">
+    <summary><span class="method-icon">${icon(m.icon, 14)}</span><strong>${m.name}</strong><span class="muted mcat-what">${m.what}</span>${badge ? html`<span class="method-badge">${badge}</span>` : ''}</summary>
+    <div class="mcat-body">
+      <p><span class="ntag">Quand</span> ${m.when}</p>
+      <ol class="mcat-steps">${m.steps.map((x) => html`<li>${x}</li>`)}</ol>
+      <p class="muted mcat-why">${m.why}</p>
+      ${m.paper ? html`<p class="mcat-paper">${icon('file', 12)} ${m.paper}</p>` : ''}
+      <div class="method-go">
+        ${picker(s, m.pick, { subjectId: ex?.sub.id || '', needQuestions: m.id === 'recall', free: m.id === 'pomodoro' })}
+        <button class="btn btn-secondary btn-sm" data-action="method:launch" data-method="${m.id}" ${blocked ? 'disabled' : ''}>${icon('play', 11)} ${m.cta}</button>
+      </div>
     </div>
-    ${featured && reason ? html`<p class="method-reason">${reason}</p>` : ''}
-    <p class="method-what">${m.what}</p>
-    ${featured ? '' : html`<p class="method-why">${m.why}</p>`}
-    <div class="method-go">
-      ${picker(s, m, { subjectId })}
-      <button class="btn ${featured ? 'btn-primary' : 'btn-secondary'} btn-sm" data-action="method:launch" data-method="${m.id}" ${disabled(s, m) ? 'disabled' : ''}>${icon('play', 11)} ${m.cta}</button>
-    </div>
-  </article>`;
+  </details>`;
+}
+
+function catalog(s) {
+  return html`<section class="group">
+    <h3 class="group-title">Toutes les méthodes<span>${METHODS.length}</span></h3>
+    <div class="mcat-groups">${GROUPS.map(
+      ([g, label]) => html`<div class="mcat-group"><p class="mcat-label">${label}</p>${METHODS.filter((m) => m.group === g).map((m) => methodItem(s, m))}</div>`,
+    )}</div>
+  </section>`;
 }
 
 function statsLine(s) {
   const since = new Date().setHours(0, 0, 0, 0);
-  const today = s.focus.filter((f) => f.start >= since);
-  const minutes = today.reduce((n, f) => n + (f.minutes || 0), 0);
+  const todayFocus = s.focus.filter((f) => f.start >= since);
+  const minutes = todayFocus.reduce((n, f) => n + (f.minutes || 0), 0);
   const pomos = pomodorosToday(s);
   const t = timerState();
   return html`<div class="method-stats">
@@ -84,20 +157,16 @@ function statsLine(s) {
   </div>`;
 }
 
-function catalog(s) {
-  const day = methodOfDay(s);
-  const featured = methodById(day.id);
+function page(s) {
   return html`
     <header class="page-head">
-      <div><p class="eyebrow">Réviser mieux, pas plus</p><h1>Méthodes</h1></div>
+      <div><p class="eyebrow">Qu'est-ce que je fais maintenant, et comment ?</p><h1>Méthodes</h1></div>
     </header>
     ${statsLine(s)}
-    <section class="method-day">
-      <p class="eyebrow">Méthode du jour</p>
-      ${methodCard(s, featured, { featured: true, reason: day.reason, subjectId: day.subjectId })}
-    </section>
-    <div class="method-grid">${METHODS.filter((m) => m.id !== featured.id).map((m) => methodCard(s, m))}</div>
-    <p class="faint method-foot">Les méthodes qui marchent le mieux, d'après la recherche en sciences cognitives : se tester, espacer les révisions et alterner les sujets. Relire ou surligner aide beaucoup moins.</p>
+    ${today(s)}
+    ${situations(s)}
+    ${science()}
+    ${catalog(s)}
   `;
 }
 
@@ -210,7 +279,7 @@ function blurtView(s) {
 export function render() {
   const s = getState();
   if (ui.route.sub === 'feuille-blanche') return blurtView(s);
-  return catalog(s);
+  return page(s);
 }
 
 // Horloge de la feuille blanche (sans redessiner la page, pour ne pas gêner la saisie).
@@ -230,6 +299,11 @@ setInterval(() => {
 }, 1000);
 
 on({
+  'method:pick': (el) => {
+    const box = el.closest('[data-method-box]');
+    ui.methodPick = { ...(ui.methodPick || {}), [box?.dataset.methodBox]: el.value };
+    refresh();
+  },
   'blurt:text': (el) => {
     if (ui.blurt) ui.blurt.text = el.value;
   },

@@ -35,7 +35,7 @@ const VIEWS = [
   { id: 'examens', label: 'Examens', icon: 'exam', mod: examens },
   { id: 'methodes', label: 'Méthodes', icon: 'clock', mod: methods },
   { id: 'notes', label: 'Notes', icon: 'target', mod: notes },
-  { id: 'perso', label: 'Perso', icon: 'sparkle', mod: perso },
+  { id: 'perso', label: 'Carrière', icon: 'briefcase', mod: perso },
   { id: 'settings', label: 'Réglages', icon: 'sliders', mod: settings },
 ];
 // Pages sans entrée dans le menu (elles allument celle de leur rubrique).

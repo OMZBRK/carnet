@@ -1,5 +1,6 @@
 // Modèle de données : création, sélecteurs, et fusion des données Moodle.
 import { uid } from './store.js';
+import { isOtherGroup } from './groups.js';
 import { DAY, dayKey, parseDay, startOfDay } from './dates.js';
 
 export const CHAPTER_STATES = ['À voir', 'En cours', 'Maîtrisé'];
@@ -62,7 +63,7 @@ export const findProject = (s, id) => s.projects.find((x) => x.id === id);
 export const subjectForCourse = (s, courseId) => s.subjects.find((x) => x.courseId === courseId);
 
 export function visibleProjects(s) {
-  return s.projects.filter((p) => !p.courseId || s.courses[p.courseId]?.tracked !== false);
+  return s.projects.filter((p) => (!p.courseId || s.courses[p.courseId]?.tracked !== false) && !(p.moodle && isOtherGroup(s, p.subjectId, p.title)));
 }
 
 export function sortedSubjects(s) {

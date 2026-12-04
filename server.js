@@ -6,6 +6,7 @@ import http from 'node:http';
 import { readFile, writeFile, rename, mkdir, stat } from 'node:fs/promises';
 import { createReadStream, readFileSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { gzip } from 'node:zlib';
 import { join, extname, resolve, sep, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Readable } from 'node:stream';
@@ -119,9 +120,23 @@ async function readBody(req, limit = 8 * 1024 * 1024) {
   }
 }
 
+// Les grosses réponses (banque de questions, bibliothèque) sont compressées : moins à transférer et à attendre.
 function sendJSON(res, status, data) {
-  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-  res.end(JSON.stringify(data));
+  const body = JSON.stringify(data);
+  const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
+  if (body.length > 64 * 1024 && /\bgzip\b/.test(res.req?.headers['accept-encoding'] || '')) {
+    gzip(body, { level: 4 }, (err, zipped) => {
+      if (err) {
+        res.writeHead(status, headers);
+        return res.end(body);
+      }
+      res.writeHead(status, { ...headers, 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' });
+      res.end(zipped);
+    });
+    return;
+  }
+  res.writeHead(status, headers);
+  res.end(body);
 }
 
 const escapeHtml = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);

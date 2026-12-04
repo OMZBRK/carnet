@@ -1,8 +1,9 @@
 // Chargements depuis le serveur : synchro Moodle, emploi du temps, ressources d'un cours.
 import { api } from './api.js';
-import { getMeta, setMeta, update, ui, refresh, flush, getState, checkRemote } from './store.js';
+import { getMeta, setMeta, update, ui, refresh, refreshSoft, flush, getState, checkRemote } from './store.js';
 import { applySync } from './model.js';
 import { mergeDocChapters } from './docs.js';
+import { teachersBySubject } from './groups.js';
 import { toast } from './ui.js';
 
 // ---------------------------------------------------------------- bibliothèque, IA, banque de questions
@@ -22,10 +23,10 @@ export async function loadLibrary() {
     }
     if (added) toast(`${added} chapitre${added > 1 ? 's' : ''} ajouté${added > 1 ? 's' : ''} depuis tes supports de cours`);
     if (r.ai.done !== ui.bank.doneCount || prevDone !== r.ai.done) loadBank();
-    refresh();
+    refreshSoft();
   } catch (err) {
     ui.library = { ...ui.library, loaded: true, error: err.message };
-    refresh();
+    refreshSoft();
   }
   schedulePoll();
 }
@@ -34,7 +35,7 @@ export async function loadBank() {
   try {
     const r = await api('/api/quiz');
     ui.bank = { loaded: true, items: r.items, byId: new Map(r.items.map((i) => [i.id, i])), doneCount: ui.library.ai?.done ?? 0 };
-    refresh();
+    refreshSoft();
   } catch {
     /* la banque sera rechargée au prochain passage */
   }
@@ -57,8 +58,11 @@ async function pollStatus() {
       await loadLibrary();
       return;
     }
+    // On ne redessine que si ce qui est affiché a changé (avancement de la synchro ou de la lecture).
+    const sig = (l) => JSON.stringify([l.job?.running, l.job?.phase, l.job?.total, l.job?.current, l.job?.count, l.job?.done, l.job?.downloaded, l.ai?.running, l.ai?.pending, l.ai?.processedToday, l.ai?.pausedUntil, l.ai?.lastError]);
+    const changed = sig(prev) !== sig(r);
     ui.library = { ...prev, job: r.job, ai: r.ai };
-    if (LIVE_VIEWS.has(ui.route.view)) refresh();
+    if (changed && LIVE_VIEWS.has(ui.route.view)) refreshSoft();
   } catch {
     /* serveur indisponible : on réessaiera */
   }
@@ -140,6 +144,11 @@ export async function loadCalendar({ force = false, quiet = true } = {}) {
     await flush();
     const r = await api(`/api/calendar${force ? '?refresh=1' : ''}`);
     ui.calendar = { loading: false, configured: r.configured, events: r.events || [], fetchedAt: r.fetchedAt || 0, error: r.error || null };
+    // Tes professeurs par matière (pour écarter les devoirs et notes des autres groupes).
+    const teachers = teachersBySubject(ui.calendar.events, getState().subjects);
+    if (Object.keys(teachers).length && JSON.stringify(teachers) !== JSON.stringify(getState().teachers || {})) {
+      update((s) => (s.teachers = teachers), { silent: true });
+    }
     if (!quiet) {
       if (r.error) toast(r.error, 'error');
       else toast(`Emploi du temps à jour · ${ui.calendar.events.length} cours`);
